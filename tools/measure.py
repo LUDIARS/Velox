@@ -1,4 +1,4 @@
-"""Local warm-open measurements. Python 3.10+ standard library only."""
+"""Local warm-open measurements. Python 3.9.6+ standard library only."""
 import argparse
 import csv
 import hashlib

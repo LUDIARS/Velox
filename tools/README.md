@@ -1,6 +1,6 @@
 # Velox の初回描画とロード計測
 
-Python 3.10 以上の標準ライブラリだけで動作します。起動済みのプロセス内でファイルを開き直し、本文を含む最初の正常な Present 復帰と全行索引完了を別々に集計します。アプリのコールド起動や物理画面への表示完了は測りません。計測に使う実行ファイルは、対象の環境でビルド済みの信頼できる Velox を指定します。
+Python 3.9.6 以上の標準ライブラリだけで動作します。起動済みのプロセス内でファイルを開き直し、本文を含む最初の正常な Present 復帰と全行索引完了を別々に集計します。アプリのコールド起動や物理画面への表示完了は測りません。計測に使う実行ファイルは、対象の環境でビルド済みの信頼できる Velox を指定します。
 
 ## 実行
 
@@ -12,10 +12,10 @@ Linux（X11 と Vulkan が必要）
 python3 -B tools/measure.py run --exe build/velox --build 624972c --configuration Release --compiler "Clang 19.1.7 / libc++ 19" --case all --fixtures fixtures --timeout 60 --out results-linux
 ```
 
-Windows（Ninja の出力先の例、cmd.exe）
+Windows で同じ実行ファイルを再計測する場合（cmd.exe）。元の測定に使った実行ファイルを指定してください。下記は Ninja の出力先の例です。実行ファイルの SHA-256 は新しい結果に記録されます。
 
 ```bat
-python -B tools\measure.py run --exe build-ninja\velox.exe --build 624972c --configuration Release --compiler "MSVC 19.52.37029" --fixtures fixtures --out results-win
+py -3 -X utf8 -B tools\measure.py run --exe build-ninja\velox.exe --build 624972c --configuration Release --compiler "MSVC 19.52.37029" --os "Windows 24H2 build 26100.9711" --cpu "AMD Ryzen 9 3900X 12C" --logical 24 --case 100MB.cpp --fixtures fixtures --timeout 60 --out results-win
 ```
 
 - `--fixtures` に存在しないディレクトリを指定すると、fixtures.py の固定種で 5 ファイルを生成します。既存の場合は選択したファイルを検査し、不一致なら上書きせず停止します。省略時は一時ディレクトリに生成します。生成には約 152 MB の空き容量が必要です。
@@ -26,10 +26,10 @@ python -B tools\measure.py run --exe build-ninja\velox.exe --build 624972c --con
 
 ## Windows の既存ログを取り込む
 
-元の標準出力、元の入力ファイル、当時の終了コードが必要です。UTF-8、BOM 付き UTF-16、CRLF に対応します。原ログのない集計表から試行値は補いません。以下の例は記載の環境で正常終了を確認した場合です。GPU は Pictor の出力から読み取ります。
+ビューアは起動しません。ウォームアップと 20 回の試行、完了行を含む元の標準出力、元の入力ファイル、当時の終了コードが必要です。UTF-8、BOM 付き UTF-16、CRLF に対応します。原ログのない集計表から試行値は補いません。以下の例は記載の環境で正常終了を確認した場合です。GPU は Pictor の出力から読み取ります。
 
 ```bat
-python -B tools\measure.py import-log --log warm.log --exit-code 0 --case 100MB.cpp --fixture fixtures\100MB.cpp --build 624972c --configuration Release --compiler "MSVC 19.52.37029" --os "Windows 24H2 build 26100.9711" --cpu "AMD Ryzen 9 3900X 12C" --logical 24 --out imported-win
+py -3 -X utf8 -B tools\measure.py import-log --log warm.log --exit-code 0 --case 100MB.cpp --fixture fixtures\100MB.cpp --build 624972c --configuration Release --compiler "MSVC 19.52.37029" --os "Windows 24H2 build 26100.9711" --cpu "AMD Ryzen 9 3900X 12C" --logical 24 --out imported-win
 ```
 
 取り込み元の終了コード・環境・元ファイルの対応は利用者の申告です。ログに SHA-256 は入っていないため、指定されたファイルを固定値で検証し、ログとはサイズ・行数・文字コードを照合します。ログ採取時のマシン情報に取り込み側の OS や CPU を流用しません。
