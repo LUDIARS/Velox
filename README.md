@@ -22,25 +22,27 @@ x86-64（AVX2）、Vulkan 1.2 以上に対応するドライバー、Vulkan SDK�
 
 ### Windows（MSVC 19.52 以上）
 
-Visual Studio 2026 18.12 以降の x64 開発者用コマンドプロンプトで、ローカル NVMe 上の作業ディレクトリから実行します。以下は cmd.exe 用です。
+Visual Studio 2026 18.12 以降と Visual Studio 18 2026 ジェネレーター対応の CMake 4.2 以上を導入し、 x64 開発者用コマンドプロンプトで、ローカル NVMe 上の作業ディレクトリから実行します。以下は cmd.exe 用です。
 
 ```bat
-cmake -S . -B build -A x64
+cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DTRACY_ENABLE=OFF
 cmake --build build --config Release --target velox velox_tests --parallel
 ctest --test-dir build -C Release --output-on-failure
 python tools/fixtures.py fixtures
 build\Release\velox.exe fixtures\100MB.cpp
 build\Release\velox.exe fixtures\100MB.cpp --bench > warm.log
-python tools/stats.py < warm.log
+python tools/stats.py < warm.log > warm-stats.txt
+python tests/bench.py build\Release\velox.exe
 ```
 
 ASan は Visual Studio の AddressSanitizer を導入し、別ディレクトリで構成します。
 
 ```bat
-cmake -S . -B asan -A x64 -DCMAKE_CXX_FLAGS="/EHsc /fsanitize=address"
+cmake -S . -B asan -G "Visual Studio 18 2026" -A x64 -DTRACY_ENABLE=ON -DCMAKE_CXX_FLAGS="/EHsc /fsanitize=address"
 cmake --build asan --config Release --target velox velox_tests --parallel
 ctest --test-dir asan -C Release --output-on-failure
-asan\Release\velox.exe fixtures\100MB.cpp --bench
+asan\Release\velox.exe fixtures\100MB.cpp --bench > asan-warm.log 2> asan-stderr.log
+python tools/stats.py < asan-warm.log > asan-stats.txt
 ```
 
 ### Linux（Clang と libc++ 各 18 以上）
@@ -66,4 +68,6 @@ ASan は別の構成で `-DCMAKE_CXX_FLAGS="-stdlib=libc++ -fsanitize=address -f
 - **表示中は入力ファイルを変更・切り詰めしないでください。** Linux のマップで外部からの切り詰めが起こると SIGBUS のおそれがあります。変更監視は未実装です。UTF-8 を優先し、先頭サンプルが不正なら Shift_JIS（CP932）として表示範囲だけ変換します。先頭が ASCII のみの場合は誤判定し得ます。
 - 生成先には新しいディレクトリ名を指定します。1MB.cpp、10MB.cpp、100MB.cpp は十進 MB、giant.txt は先頭行が 40,000,000 バイト、sjis.txt は日本語の CRLF テキストです。
 - `--bench` は最初の表示と全体集計を run=0 とし、同じプロセスで 30 ms の間隔を置いて F5 と共通の経路で 20 回開き直します。計測中は操作しません。OS キャッシュの常駐は保証しません。
-- ログの単位は ms です。total は開くイベント生成から最初の正常な Present 復帰まで、dispatch は処理開始まで、mmap は open とマップ、encoding_ms は判定、prepare は推定とワーカーへの受け渡しなど、split は表示行作成、glyph はグリフ配置、submit は画像取得からキュー提出、present は Present 呼び出しです。index_ms は開くイベントから別スレッドの全行集計完了までの経過時間です。total と並行するため加算しません。画面への実表示時刻は含みません。
+- ログの単位は ms です。total は開くイベント生成から最初の正常な Present 復帰まで、dispatch は処理開始まで、mmap は open とマップ、encoding_ms は判定、prepare は推定とワーカーへの受け渡しなど、split は表示行作成、glyph はグリフ配置、acquire は画像取得とフェンス待ち、submit は取得後からキュー提出、present は Present 呼び出しです。index_ms は開くイベントから別スレッドの全行集計完了までの経過時間です。total と並行するため加算しません。画面への実表示時刻は含みません。
+- 集計には run=0 のウォームアップ、run=1〜20 の順序通りの open と index、完了行が必要です。各 open は対象ファイルの先頭画面を新たに構成し、本文グリフが 1 個以上あり、有効な画像への提出と Present が成功した場合に限ります。カーソル、スクロールバー、代替グリフは本文数に含めません。取得・提示時の SUBOPTIMAL や途中の操作は計測失敗とし、遅い試行を選別しません。通常の閲覧では空ファイルも開けます。
+- total はフェンス待ち、画像取得、Present 内の待機も含みます。index 完了後の再描画と次の試行までの 30 ms は除外します。queued=1 はキューへの受理を示し、物理ディスプレイへの表示完了は保証しません。実ウィンドウを使う追加テストは Linux では `python3 tests/bench.py build/velox` です。

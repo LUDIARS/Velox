@@ -189,7 +189,7 @@ struct App {
     return renderer.draw(view, double(pos - 1) / lines);
   }
   std::expected<void, std::string> load(const std::filesystem::path &path,
-                                        velox::Time start) {
+                                        velox::Time start, bool bench) {
     ZoneScopedN("open");
     auto accepted = Clock::now();
     auto opened = open_file(path, start);
@@ -211,15 +211,21 @@ struct App {
     auto frame = draw();
     if (!frame)
       return std::unexpected(frame.error());
+    if (bench && (!frame->text || !frame->optimal))
+      return std::unexpected(
+          "benchmark requires text and an optimal swapchain");
     double prepare = ms(accepted, t) - file->map_ms - file->detect_ms;
-    std::printf("open run=%d bytes=%zu encoding=%s estimate=%zu dispatch=%.6f "
-                "prepare=%.6f mmap=%.6f "
-                "encoding_ms=%.6f split=%.6f glyph=%.6f submit=%.6f "
-                "present=%.6f total=%.6f\n",
-                run, file->bytes.size(), file->sjis ? "SJIS" : "UTF8",
-                file->estimate, ms(start, accepted), prepare, file->map_ms,
-                file->detect_ms, split, frame->glyph, frame->submit,
-                frame->present, ms(start, frame->end));
+    std::printf(
+        "open run=%d bytes=%zu encoding=%s estimate=%zu dispatch=%.6f "
+        "prepare=%.6f mmap=%.6f "
+        "encoding_ms=%.6f split=%.6f glyph=%.6f submit=%.6f "
+        "present=%.6f total=%.6f acquire=%.6f text=%zu width=%u height=%u "
+        "image=%u images=%u optimal=%d queued=1\n",
+        run, file->bytes.size(), file->sjis ? "SJIS" : "UTF8", file->estimate,
+        ms(start, accepted), prepare, file->map_ms, file->detect_ms, split,
+        frame->glyph, frame->submit, frame->present, ms(start, frame->end),
+        frame->acquire, frame->text, frame->extent.width, frame->extent.height,
+        frame->image, frame->images, int(frame->optimal));
     return {};
   }
   void status() {
@@ -235,12 +241,15 @@ struct App {
       return std::unexpected("window, font or Vulkan initialization");
     actions.push_back({0, 0, true});
     while (!quit) {
+      const auto scheduled = actions.size();
       window.pump();
+      if (bench && (actions.size() != scheduled))
+        return std::unexpected("unexpected input during benchmark");
       if (!actions.empty()) {
         Action a = actions.front();
         actions.pop_front();
         if (a.reopen) {
-          auto result = load(path, a.start);
+          auto result = load(path, a.start, bench);
           if (!result)
             return result;
           status();
@@ -263,8 +272,10 @@ struct App {
         if (!frame)
           return std::unexpected(frame.error());
         if (bench) {
-          if (run == 20)
+          if (run == 20) {
+            std::puts("benchmark complete");
             return {};
+          }
           ++run;
           std::this_thread::sleep_for(std::chrono::milliseconds(30));
           actions.push_back({0, 0, true});

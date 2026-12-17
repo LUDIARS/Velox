@@ -176,8 +176,9 @@ bool Renderer::init_pipeline() {
     vkDestroyShaderModule(device, stage.module, nullptr);
   return ok;
 }
-void Renderer::place(const View &view, double progress) {
+size_t Renderer::place(const View &view, double progress) {
   glyphs.clear();
+  size_t text = 0;
   auto add = [&](float x, float y, float w, float h, float u = -2048,
                  float v = 0) {
     glyphs.push_back({x, y, w, h, u, v, 2.f / width_px, 2.f / height_px});
@@ -199,9 +200,12 @@ void Renderer::place(const View &view, double progress) {
       if (!atlas.has_glyph(cp))
         atlas.add_codepoints(font, {{cp, cp}});
       auto g = atlas.get_glyph(cp);
-      if (!g || g->atlas_page)
+      bool original = g && !g->atlas_page;
+      if (!original)
         g = atlas.get_glyph('?');
       if (g && g->metrics.width && g->metrics.height) {
+        if (original && cp != ' ' && cp != 0x3000 && cp != 0xfffd)
+          ++text;
         auto m = g->metrics;
         add(x + m.bearing_x, y - m.bearing_y, m.width, m.height,
             g->uv_x0 * side, g->uv_y0 * side);
@@ -213,6 +217,7 @@ void Renderer::place(const View &view, double progress) {
       add(x - 1, y - 16, 2, 20);
     ++row;
   }
+  return text;
 }
 std::expected<Frame, std::string> Renderer::draw(const View &view,
                                                  double progress) {
@@ -220,16 +225,32 @@ std::expected<Frame, std::string> Renderer::draw(const View &view,
   auto begin = Clock::now();
   {
     ZoneScopedN("glyphs");
-    place(view, progress);
+    f.text = place(view, progress);
+  }
+  auto acquiring = Clock::now();
+  f.glyph = ms(begin, acquiring);
+  {
+    ZoneScopedN("acquire");
+    auto acquired = vk.acquire_frame();
+    if (!acquired.has_image())
+      return std::unexpected("acquire");
+    f.optimal = !acquired.recreate_requested;
+    f.image = acquired.image_index;
+    f.extent = vk.swapchain_extent();
+    f.images = vk.swapchain_image_count();
+    if (!vk.swapchain() || !f.extent.width || !f.extent.height ||
+        f.image >= f.images || f.image >= vk.swapchain_images().size() ||
+        !vk.swapchain_images()[f.image] ||
+        f.image >= vk.framebuffers().size() || !vk.framebuffers()[f.image] ||
+        f.image >= vk.command_buffers().size() ||
+        !vk.command_buffers()[f.image])
+      return std::unexpected("invalid swapchain image");
   }
   auto submit = Clock::now();
-  f.glyph = ms(begin, submit);
-  uint32_t image;
+  f.acquire = ms(acquiring, submit);
+  auto image = f.image;
   {
     ZoneScopedN("submit");
-    image = vk.acquire_next_image();
-    if (image == UINT32_MAX)
-      return std::unexpected("acquire");
     // acquire waits for this flight's fence before we update its atlas.
     auto &u = uploads[vk.current_frame()];
     if (u.version != atlas.all_glyphs().size()) {
@@ -281,6 +302,9 @@ std::expected<Frame, std::string> Renderer::draw(const View &view,
       return std::unexpected("Present");
     f.end = Clock::now();
   }
+  const auto result = vk.last_frame_result();
+  f.optimal = f.optimal && result.status == pictor::FrameStatus::Ready &&
+              !result.swapchain_recreated && !result.recreate_requested;
   f.submit = ms(submit, present);
   f.present = ms(present, f.end);
   return f;

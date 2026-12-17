@@ -5,7 +5,11 @@
 namespace velox {
 constexpr int width_px = 1000, height_px = 736;
 struct Frame {
-  double glyph = 0, submit = 0, present = 0;
+  size_t text = 0;
+  VkExtent2D extent{};
+  uint32_t image = 0, images = 0;
+  bool optimal = false;
+  double glyph = 0, acquire = 0, submit = 0, present = 0;
   Time end;
 };
 class Renderer {
@@ -32,7 +36,7 @@ class Renderer {
     float x, y, w, h, u, v, sx, sy;
   };
   std::vector<Glyph> glyphs;
-  void place(const View &, double);
+  size_t place(const View &, double);
 
 public:
   ~Renderer();
