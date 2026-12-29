@@ -65,6 +65,28 @@ def main():
                 ["ctrl+Tab"],
                 "abcdefghone\ntwo\nTHREE\nfoXYur\n",
             )
+
+            def choose(name, keys, written):
+                tool("key", "--delay", "50", "--window", window, *keys)
+                wait(name, lambda: written in settings.read_text() or app.poll() is not None, 5)
+                if app.poll() is not None:
+                    sys.exit(f"{name}: 途中で終わりました")
+                print(f"{name}: ok")
+
+            choose(
+                "本文だけの画面を選ぶと、設定に残る",
+                ["ctrl+shift+l", "Down", "Down", "Return"],
+                'screen = "bare"',
+            )
+            choose("本文だけの画面から、メニューでテーマを選ぶ", ["F10", "End", "Up", "Return"], 'mode = "dark"')
+            choose(
+                "本文だけの画面から、別の画面に替える",
+                ["ctrl+shift+l", "Down", "Return"],
+                'screen = "classic"',
+            )
+            if "[ai]\nurl" not in settings.read_text():
+                sys.exit("設定のほかの所が変わりました")
+            choose("Alt と文字のキーで見出しを開いて選ぶ", ["alt+o", "Return"], 'screen = "standard"')
         finally:
             app.kill()
             app.wait()

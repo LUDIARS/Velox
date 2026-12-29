@@ -2,9 +2,11 @@
 // 利用者の設定。TOML のファイル 1 つから読み、書き換えたらその場で読み直して反映する。
 #pragma once
 #include "velox/settings/keymap.h"
+#include "velox/settings/screen.h"
 #include "velox/settings/theme.h"
 #include "velox/syntax/lexer.h"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -39,7 +41,7 @@ struct Ai {
 
 /// 音声入力。認識はこのコンピューターの中で行う。
 struct Voice {
-    std::string model;           // whisper.cpp のモデルのファイル。空なら、画面で選んだもの
+    std::string model; // whisper.cpp のモデルのファイル。空なら、画面で選んだもの
     std::string language = "ja"; // "auto" なら聞き分ける
     bool symbols = true;         // コードの中では「かっこ」などを記号に直す
     std::vector<std::pair<std::string, std::string>> words; // 話した言葉と、入れる文字
@@ -51,8 +53,11 @@ struct Settings {
     float font_size = 14;                    // 96 DPI での px
     float line_height = 1.5F;                // 文字の大きさに対する倍率
     Appearance appearance = Appearance::System;
-    Theme light = light_theme();
-    Theme dark = dark_theme();
+    Screen screen = Screen::Standard;
+    struct Colors {
+        Theme light, dark;
+    };
+    std::array<Colors, kScreenCount> colors; // 画面のパターンごと
     bool line_numbers = true;
     bool relative_line_numbers = false; // カーソルのある行からの差を出す
     bool show_ruler = true;
@@ -65,6 +70,7 @@ struct Settings {
     Voice voice;
 
     [[nodiscard]] const Language& language_for(const std::filesystem::path& path) const;
+    [[nodiscard]] bool dark(bool system_dark) const noexcept;
     [[nodiscard]] const Theme& theme(bool system_dark) const noexcept;
 };
 

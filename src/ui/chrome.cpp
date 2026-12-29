@@ -4,6 +4,7 @@
 #include "velox/scene/scene.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace velox::ui {
 namespace {
@@ -33,7 +34,7 @@ tela::Layout at(float x, float y, float width, float height, float padding) {
 }
 
 /// 選んでいるタブが見えるように、左から詰めて置く。
-void declare_tabs(tela::Document& document, const Chrome& chrome, const Extent& extent,
+void declare_tabs(tela::Document& document, const Chrome& chrome, const Extent& extent, float y,
                   float height) {
     const float pad = extent.cell * 1.5F;
     const float close = extent.cell * 3;
@@ -54,13 +55,40 @@ void declare_tabs(tela::Document& document, const Chrome& chrome, const Extent& 
         const std::string id = "tab." + std::to_string(i);
         document.list_item(
             id, " " + tab.name, {}, tab.active, [choose = chrome.choose_tab, i] { choose(i); },
-            at(x, 0, widths[i], height, text_pad));
+            at(x, y, widths[i], height, text_pad));
         // 保存していない印は、閉じる印の場所に出す。
         document.list_item(
             id + ".close", tab.modified ? "●" : "×", {}, false,
             [close_tab = chrome.close_tab, i] { close_tab(i); },
-            at(x + widths[i] - close, 0, close, height, text_pad));
+            at(x + widths[i] - close, y, close, height, text_pad));
         x += widths[i];
+    }
+}
+
+/// 道具の帯。ボタンは list_item に押す所を任せ、絵を上に重ねる。
+void declare_tools(tela::Document& document, const Chrome& chrome, const Extent& extent, float y,
+                   float height) {
+    document.panel("tools", [] {}, at(0, y, extent.width, height, 0));
+    const float side = height - 4;
+    const float inset = (side - kIconSide) / 2;
+    float x = extent.cell * 0.5F;
+    for (std::size_t i = 0; i < chrome.tools.size(); ++i) {
+        const auto& tool = chrome.tools[i];
+        const std::string id = "tool." + std::to_string(i);
+        if (tool.separated) {
+            tela::Drawing line;
+            const auto& c = extent.border;
+            line.rectangle({0, 0, 1, side - 4}, {c.r, c.g, c.b, c.a});
+            document.canvas(id + ".line", std::move(line), at(x + 3, y + 4, 1, side - 4, 0));
+            x += 8;
+        }
+        if (x + side > extent.width) return; // 狭いウィンドウでは、入る分だけ出す
+        document.list_item(id, {}, {}, tool.on || tool.hot, tool.action,
+                           at(x, y + 2, side, side, 0));
+        tela::Drawing drawing;
+        draw_icon(drawing, tool.icon, std::round(inset), std::round(inset), *chrome.theme);
+        document.canvas(id + ".icon", std::move(drawing), at(x, y + 2, side, side, 0));
+        x += side + 1;
     }
 }
 
@@ -112,16 +140,25 @@ void declare_notice(tela::Document& document, const Notice& notice, const Extent
 } // namespace
 
 Margins declare_chrome(tela::Document& document, const Chrome& chrome, const Extent& extent) {
-    const float tabs = extent.line * 1.6F;
-    const float status = extent.line * 1.3F;
+    const float tools = chrome.tools.empty() ? 0 : extent.line * 1.5F;
+    const float tabs = chrome.show_tabs ? extent.line * 1.6F : 0;
+    const float status = chrome.show_status ? extent.line * 1.3F : 0;
     const float notice = chrome.notice ? extent.line * 1.8F : 0;
-    document.panel("tabs", [] {}, at(0, 0, extent.width, tabs, 0));
-    declare_tabs(document, chrome, extent, tabs);
-    document.panel("status", [] {}, at(0, extent.height - status, extent.width, status, 0));
-    declare_status(document, chrome, extent, status);
+    float top = chrome.above;
+    if (!chrome.tools.empty()) declare_tools(document, chrome, extent, top, tools);
+    top += tools;
+    if (chrome.show_tabs) {
+        document.panel("tabs", [] {}, at(0, top, extent.width, tabs, 0));
+        declare_tabs(document, chrome, extent, top, tabs);
+        top += tabs;
+    }
+    if (chrome.show_status) {
+        document.panel("status", [] {}, at(0, extent.height - status, extent.width, status, 0));
+        declare_status(document, chrome, extent, status);
+    }
     if (chrome.notice)
         declare_notice(document, *chrome.notice, extent, extent.height - status - notice, notice);
-    return {.top = tabs, .bottom = status + notice};
+    return {.top = top, .bottom = status + notice};
 }
 
 } // namespace velox::ui

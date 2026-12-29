@@ -42,7 +42,7 @@ velox_add_module(syntax
   SOURCES highlighter.cpp language.cpp lex_states.cpp lexer.cpp outline.cpp tree.cpp
   PUBLIC velox_editor PRIVATE treesitter_cpp_static)
 velox_add_module(settings
-  SOURCES command.cpp keymap.cpp settings.cpp theme.cpp
+  SOURCES command.cpp edit.cpp keymap.cpp screen.cpp settings.cpp theme.cpp
   PUBLIC velox_syntax velox_scene PRIVATE tomlplusplus::tomlplusplus)
 velox_add_module(search
   SOURCES finder.cpp literal.cpp pattern.cpp
@@ -85,7 +85,7 @@ velox_add_module(view
   SOURCES editor_view.cpp
   PUBLIC velox_session velox_settings)
 velox_add_module(ui
-  SOURCES chrome.cpp find_bar.cpp palette.cpp panel.cpp side_bar.cpp
+  SOURCES chrome.cpp find_bar.cpp icons.cpp menu.cpp palette.cpp panel.cpp side_bar.cpp
   PUBLIC velox_scene velox_settings Tela::Core PRIVATE Tela::GpuFrame)
 
 if(VELOX_BUILD_APP)
@@ -110,7 +110,7 @@ if(VELOX_BUILD_APP)
   velox_add_module(speech
     SOURCES recognizer.cpp recorder.cpp
     PUBLIC velox_voice PRIVATE miniaudio whisper)
-  add_executable(velox src/app/ai_commands.cpp src/app/app.cpp src/app/assistant.cpp src/app/appearance.cpp src/app/bench.cpp src/app/commands.cpp src/app/files.cpp src/app/find.cpp
+  add_executable(velox src/app/ai_commands.cpp src/app/app.cpp src/app/assistant.cpp src/app/appearance.cpp src/app/bench.cpp src/app/commands.cpp src/app/files.cpp src/app/find.cpp src/app/look.cpp
     src/app/frame.cpp src/app/input.cpp src/app/main.cpp src/app/options.cpp src/app/navigate.cpp src/app/preview.cpp src/app/project.cpp
     src/app/project_commands.cpp src/app/review.cpp src/app/servers.cpp src/app/side.cpp src/app/symbols.cpp src/app/voice.cpp src/app/voice_commands.cpp)
   target_link_libraries(velox PRIVATE velox_ai velox_analysis velox_lsp velox_markdown velox_platform velox_render velox_speech velox_ui velox_view)
@@ -138,6 +138,7 @@ if(VELOX_BUILD_TESTS)
   velox_add_test(syntax outline)
   velox_add_test(syntax highlighter LABELS concurrency)
   velox_add_test(settings settings)
+  velox_add_test(settings edit)
   velox_add_test(search search)
   velox_add_test(project project)
   velox_add_test(analysis index LABELS concurrency)
@@ -156,6 +157,7 @@ if(VELOX_BUILD_TESTS)
   velox_add_test(session file_session LABELS concurrency)
   velox_add_test(view editor_view)
   velox_add_test(ui palette)
+  velox_add_test(ui menu)
   if(VELOX_BUILD_APP AND WIN32)
     velox_add_test(platform text_service LIBS ole32 user32 uuid)
   endif()
@@ -175,6 +177,7 @@ if(VELOX_BUILD_TESTS OR VELOX_BUILD_FUZZERS)
   velox_add_fuzz(syntax lexer)
   velox_add_fuzz(syntax outline)
   velox_add_fuzz(settings settings)
+  velox_add_fuzz(settings edit)
   velox_add_fuzz(search pattern)
   velox_add_fuzz(project ignore)
   velox_add_fuzz(project results)

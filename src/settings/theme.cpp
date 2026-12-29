@@ -69,6 +69,68 @@ constexpr Theme kDark{
     .property = {217, 197, 139},
     .name_space = {159, 176, 195},
 };
+constexpr Theme kClassicLight{
+    .background = {255, 252, 243},
+    .foreground = {0, 0, 0},
+    .muted = {122, 128, 136},
+    .current_line = {247, 242, 226},
+    .active_number = {0, 0, 0},
+    .selection = {173, 206, 245},
+    .caret = {0, 0, 0},
+    .match = {255, 236, 128},
+    .current_match = {255, 184, 77},
+    .ruler = {176, 176, 170},
+    .scrollbar = {110, 116, 124, 130},
+    .composition = {0, 84, 190},
+    .panel = {240, 240, 240},
+    .panel_border = {190, 190, 190},
+    .field = {255, 255, 255},
+    .accent = {0, 98, 190},
+    .good = {16, 124, 16},
+    .warning = {157, 93, 0},
+    .bad = {196, 43, 28},
+    .comment = {0, 120, 40},
+    .keyword = {0, 0, 200},
+    .type = {0, 0, 200},
+    .function = {0, 0, 0},
+    .string = {150, 40, 90},
+    .number = {170, 60, 0},
+    .constant = {0, 0, 200},
+    .preprocessor = {120, 70, 0},
+    .property = {0, 0, 0},
+    .name_space = {0, 0, 0},
+};
+constexpr Theme kClassicDark{
+    .background = {30, 30, 28},
+    .foreground = {225, 224, 216},
+    .muted = {132, 132, 124},
+    .current_line = {42, 42, 38},
+    .active_number = {240, 239, 230},
+    .selection = {52, 88, 132},
+    .caret = {245, 245, 240},
+    .match = {96, 84, 30},
+    .current_match = {160, 100, 22},
+    .ruler = {92, 92, 86},
+    .scrollbar = {160, 160, 152, 100},
+    .composition = {120, 175, 255},
+    .panel = {45, 45, 45},
+    .panel_border = {78, 78, 78},
+    .field = {30, 30, 30},
+    .accent = {92, 160, 235},
+    .good = {110, 185, 110},
+    .warning = {222, 176, 80},
+    .bad = {244, 112, 103},
+    .comment = {118, 178, 118},
+    .keyword = {128, 170, 255},
+    .type = {128, 170, 255},
+    .function = {225, 224, 216},
+    .string = {230, 150, 170},
+    .number = {240, 170, 120},
+    .constant = {128, 170, 255},
+    .preprocessor = {214, 180, 120},
+    .property = {225, 224, 216},
+    .name_space = {225, 224, 216},
+};
 constexpr std::array kEntries{
     ThemeEntryView{"background", &Theme::background},
     ThemeEntryView{"foreground", &Theme::foreground},
@@ -105,6 +167,8 @@ constexpr std::array kEntries{
 
 const Theme& light_theme() noexcept { return kLight; }
 const Theme& dark_theme() noexcept { return kDark; }
+const Theme& classic_light_theme() noexcept { return kClassicLight; }
+const Theme& classic_dark_theme() noexcept { return kClassicDark; }
 std::span<const ThemeEntryView> theme_entries() noexcept { return kEntries; }
 
 scene::Color color_of(const Theme& theme, syntax::Role role) noexcept {

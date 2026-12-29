@@ -1,0 +1,4 @@
+[window]
+screen = "standard" # a
+[theme]
+mode = "dark"

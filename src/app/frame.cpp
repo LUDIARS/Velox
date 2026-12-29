@@ -28,6 +28,10 @@ std::string App::position_text() {
 
 ui::Chrome App::chrome() {
     ui::Chrome chrome;
+    chrome.theme = &appearance_.theme();
+    chrome.tools = tools();
+    chrome.show_tabs = screen().tabs;
+    chrome.show_status = screen().status;
     const auto later = [this](auto action) {
         return [this, action] { deferred_.emplace_back(action); };
     };
@@ -51,7 +55,11 @@ ui::Chrome App::chrome() {
     if (voice_.active())
         chrome.left.push_back(
             {voice_.status() + "。Esc でやめる", later([this] { voice_.stop(); })});
-    chrome.left.push_back({active.saving() ? "保存しています: " + path : path, {}});
+    const std::string hint = hot_tool_text();
+    if (!hint.empty())
+        chrome.left.push_back({hint, {}});
+    else
+        chrome.left.push_back({active.saving() ? "保存しています: " + path : path, {}});
     if (!document.selection().empty())
         chrome.right.push_back(
             {grouped(document.selection().end() - document.selection().begin()) + " バイトを選択",
@@ -69,6 +77,10 @@ ui::Chrome App::chrome() {
     chrome.right.push_back(
         {language.name + (servers_.ready(active, language) ? " + " + Servers::name(language) : ""),
          {}});
+    chrome.right.push_back({"見た目", later([this] {
+                                open_look_palette();
+                                dirty_ = true;
+                            })});
     chrome.notice = notice_;
     return chrome;
 }
@@ -144,7 +156,9 @@ void App::draw_side(const view::Style& style, const ui::Margins& margins, float 
 
 void App::declare(const ui::Extent& extent, ui::Margins& margins, ui::Margins& side_margins) {
     tela::Document document;
-    margins = ui::declare_chrome(document, chrome(), extent);
+    auto parts = chrome();
+    if (screen().menu) parts.above = menu_.declare_headings(document, extent);
+    margins = ui::declare_chrome(document, parts, extent);
     const bool palette = palette_.is_open();
     if (find_.is_open()) {
         auto bar = find_bar();
@@ -170,6 +184,7 @@ void App::declare(const ui::Extent& extent, ui::Margins& margins, ui::Margins& s
     palette_.declare(document, extent,
                      palette ? std::string_view(preedit_.text) : std::string_view(),
                      panel_.field_caret());
+    menu_.declare(document, extent);
     panel_.declare(std::move(document));
     if (palette)
         panel_.focus(std::string(ui::Palette::kField));

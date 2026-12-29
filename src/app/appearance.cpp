@@ -97,12 +97,18 @@ const settings::Language& Appearance::language(const session::FileSession& file)
 }
 
 view::Style Appearance::style(const session::FileSession& file) const {
+    const auto& screen = settings::info(settings_.screen);
     return {.theme = &theme(),
             .metrics = metrics_,
-            .line_numbers = settings_.line_numbers,
+            .line_numbers = screen.line_numbers && settings_.line_numbers,
             .relative_numbers = settings_.relative_line_numbers,
-            .show_ruler = settings_.show_ruler,
-            .rulers = settings_.rulers,
+            .show_ruler = screen.ruler && settings_.show_ruler,
+            .current_line = screen.current_line,
+            .underline = screen.underline,
+            .marks = screen.marks,
+            .fine_ruler = screen.fine_ruler,
+            .scrollbar = screen.scrollbar,
+            .rulers = screen.column_lines ? settings_.rulers : std::vector<int>(),
             .wrap = settings_.wrap,
             .tab_width = language(file).tab_width};
 }

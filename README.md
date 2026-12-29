@@ -25,6 +25,7 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 - UTF-8（BOM の有無）、Shift_JIS（CP932）、UTF-16 の読み書き。改行は LF と CRLF を保ち、変えることもできます。保存は一時ファイルに書いてから置き換えます。
 - 外でファイルが書き換えられたら気付いて読み直します。保存していない変更があるときは、どちらを残すかを選べます。
 - 行番号（相対にもできる）、桁の目盛りと縦線、ライトとダーク（OS に合わせる）、文字の大きさ、折り返し。
+- 画面のパターン。標準、サクラエディタ風、本文だけの 3 つから、ライトとダークも一緒に選べます（「画面のパターン」を参照）。
 
 - コードの色付け。最初の画面から簡易レキサーで色を付け、C++ は裏で作る構文木（tree-sitter）で型、関数、メンバー、名前空間を見分けます。10MB を超えるファイルでは見えている所の周りだけを解析します。C++ のほか、GLSL/HLSL、Python、Rust、TypeScript/JavaScript、Go、JSON、TOML、YAML、CMake に簡易レキサーの決まりがあり、設定で足せます。
 - ファイル内の検索と置換。大文字と小文字、単語の単位、正規表現（`$1` で置き換えに使える）を選べ、入力のたびに一致を数え直します。正規表現の誤りはその場で知らせ、よく使う形の候補も出します。
@@ -36,7 +37,7 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 - Markdown のプレビュー（Ctrl+Shift+V）。Windows では本文の右に並び、入力に合わせて変わった所だけを書き換え、スクロールも合わせます。Linux ではブラウザーで開きます。
 - 音声入力（F9）と、声での操作（Shift+F9）。認識は whisper.cpp で、このコンピューターの中だけで行います。
 
-主なショートカット: Ctrl+Shift+P で操作の一覧、Ctrl+F で検索、Ctrl+H で置換、F3 で次の一致、Ctrl+Shift+O でフォルダーを開く、Ctrl+Shift+F で全体から検索、F4 で次の結果、Ctrl+P で名前からファイルを開く、F12 か Ctrl+クリックで定義へ移動、Shift+F12 で使っている所、Alt+F12 で型と説明（言語サーバーが要る）、Ctrl+T でプロジェクトの名前から、Ctrl+Shift+M でこのファイルの定義から移動、Ctrl+Shift+V で Markdown のプレビュー、F9 を押している間は音声入力、Alt+← と Alt+→ で移動の前後へ、Ctrl+G で行へ移動、Ctrl+ホイールか Ctrl++ と Ctrl+- で文字の大きさ、Alt+↑↓ で行の移動、Alt+Z で折り返し。
+主なショートカット: Ctrl+Shift+P で操作の一覧、Ctrl+Shift+L で画面とテーマを選ぶ、F10 でメニュー、Ctrl+F で検索、Ctrl+H で置換、F3 で次の一致、Ctrl+Shift+O でフォルダーを開く、Ctrl+Shift+F で全体から検索、F4 で次の結果、Ctrl+P で名前からファイルを開く、F12 か Ctrl+クリックで定義へ移動、Shift+F12 で使っている所、Alt+F12 で型と説明（言語サーバーが要る）、Ctrl+T でプロジェクトの名前から、Ctrl+Shift+M でこのファイルの定義から移動、Ctrl+Shift+V で Markdown のプレビュー、F9 を押している間は音声入力、Alt+← と Alt+→ で移動の前後へ、Ctrl+G で行へ移動、Ctrl+ホイールか Ctrl++ と Ctrl+- で文字の大きさ、Alt+↑↓ で行の移動、Alt+Z で折り返し。
 
 ## 設定
 
@@ -45,11 +46,30 @@ Ctrl+, で設定ファイル（Windows は `%APPDATA%\Velox\settings.toml`、Lin
 | 表 | 項目 |
 |---|---|
 | `[editor]` | `font`、`fallback_font`（名前の並び。TrueType のフォントだけ）、`font_size`、`line_height`、`line_numbers`、`relative_line_numbers`、`show_ruler`、`rulers`、`wrap`、`scroll_lines` |
+| `[window]` | `screen`（`standard`、`classic`、`bare`）。下の「画面のパターン」にあります |
 | `[theme]` | `mode`（`system`、`light`、`dark`） |
 | `[theme.light]`、`[theme.dark]` | `background`、`foreground`、`muted`、`current_line`、`active_number`、`selection`、`caret`、`match`、`current_match`、`ruler`、`scrollbar`、`composition`、`panel`、`panel_border`、`field`、`accent`、`good`、`warning`、`bad`、コードの色の `comment`、`keyword`、`type`、`function`、`string`、`number`、`constant`、`preprocessor`、`property`、`namespace`（`"#RRGGBB"` か `"#RRGGBBAA"`） |
 | `[[language]]` | `name`、`extensions`、`tab_width`、`insert_spaces`。色付けは `line_comments`、`block_comments`、`long_strings`（複数行の文字列）、`quotes`、`raw_strings`、`preprocessor`、`uppercase_types`、`keywords`、`types`、`constants`。言語サーバーは `server`（下の「言語サーバーの使い方」） |
 | `[voice]`、`[voice.words]` | 下の「音声入力の使い方」にあります |
 | `[keys]` | `"ctrl+d" = "edit.duplicate_line"` のように、キーと操作の名前。操作の名前は `src/settings/command.cpp` の表にあります |
+
+## 画面のパターン
+
+本文の周りに何を出すかを、3 つから選べます。どれもライトとダークの両方で使えます。
+
+| 画面 | 設定の名前 | 出すもの |
+|---|---|---|
+| 標準 | `standard` | タブ、ルーラー、行番号、桁の縦線、状態の行 |
+| サクラエディタ風 | `classic` | メニュー、道具の帯、タブ、1 桁ごとのルーラー、行番号、改行・タブ・全角の空白・[EOF] の記号、カーソル行の下線、状態の行 |
+| 本文だけ | `bare` | 本文だけ。検索の帯や知らせは、要るときだけ出ます |
+
+選び方は次のどれでも同じです。選ぶとすぐに変わり、設定ファイルに書き足されるので、次の起動でも同じ画面になります。
+
+- Ctrl+Shift+L、または右下の「見た目」
+- 本文を右クリック、または F10
+- サクラエディタ風では、上の「設定(O)」のメニュー
+
+「本文だけ」から戻るときも、右クリック、F10、Ctrl+Shift+L のどれかで選び直します。サクラエディタ風の配置は公開されている説明を参考にし、絵と色は Velox のために作りました。ショートカットは、どの画面でも同じです。
 
 ## 言語サーバーの使い方
 

@@ -67,6 +67,7 @@ std::expected<std::unique_ptr<App>, std::string> App::create(const Options& opti
     const auto problems = app->appearance_.load();
     app->appearance_.set_scale(app->window_.scale());
     app->appearance_.set_system_dark(app->window_.dark_mode());
+    app->set_up_menu();
     auto renderer =
         render::Renderer::create(surface_of(app->window_), app->pool_,
                                  {.vsync = options.vsync, .validation = options.validation});
@@ -123,6 +124,7 @@ void App::show_notice(ui::Tone tone, std::string text, std::vector<ui::Notice::B
     if (buttons.empty())
         buttons.push_back(
             {"閉じる", [this] { deferred_.emplace_back([this] { notice_.reset(); }); }});
+    notice_brief_ = false;
     notice_ = ui::Notice{.tone = tone, .text = std::move(text), .buttons = std::move(buttons)};
     dirty_ = true;
 }
@@ -195,7 +197,7 @@ void App::handle(const platform::Event& event) {
     } else if (const auto* focus = std::get_if<platform::FocusChange>(&event.what)) {
         focused_ = focus->focused;
         if (!focused_) voice_.stop(); // ほかのアプリで話したことを聞かない
-        disk_checked_ = {};           // 戻ってきたら、外での変更をすぐに確かめる
+        disk_checked_ = {}; // 戻ってきたら、外での変更をすぐに確かめる
         if (focused_) project_.refresh();
         dirty_ = true;
     } else if (std::holds_alternative<platform::ThemeChange>(event.what)) {
