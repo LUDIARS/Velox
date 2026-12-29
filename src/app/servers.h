@@ -41,6 +41,8 @@ public:
     /// language のサーバーが答えられるか。
     [[nodiscard]] bool ready(const session::FileSession& file,
                              const settings::Language& language) const;
+    /// 画面に出す、language のサーバーの名前。
+    [[nodiscard]] static std::string name(const settings::Language& language);
     /// file の at について聞く。ready のときだけ呼ぶ。
     void ask(lsp::Question question, const session::FileSession& file,
              const settings::Language& language, std::size_t at, lsp::Client::Done done);
@@ -54,7 +56,8 @@ private:
     std::filesystem::path root_;
     std::map<std::string, std::vector<std::string>> commands_;    // 言語の名前ごと
     std::map<std::string, std::unique_ptr<lsp::Client>> clients_; // 使えないものは null
-    base::CancelFlag cancel_;                                     // 起動の支度
+    std::map<std::string, int> restarts_;
+    base::CancelFlag cancel_; // 起動の支度
     std::weak_ptr<session::FileSession> seen_;
     text::Text seen_text_;
     std::optional<base::Time> due_;

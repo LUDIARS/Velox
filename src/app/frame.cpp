@@ -67,7 +67,8 @@ ui::Chrome App::chrome() {
                             later([this] { open_line_ending_palette(); })});
     const auto& language = appearance_.language(active);
     chrome.right.push_back(
-        {language.name + (servers_.ready(active, language) ? " + " + language.server[0] : ""), {}});
+        {language.name + (servers_.ready(active, language) ? " + " + Servers::name(language) : ""),
+         {}});
     chrome.notice = notice_;
     return chrome;
 }

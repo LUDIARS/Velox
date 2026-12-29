@@ -12,6 +12,7 @@ namespace {
 
 using namespace std::chrono_literals;
 constexpr auto kPause = 300ms; // 書く手が止まったとみなすまで
+constexpr int kMostRestarts = 3;
 
 /// clangd が自分で見つけられる場所の、コンパイルの記録か設定。
 bool found_by_clangd(const std::filesystem::path& root) {
@@ -89,6 +90,7 @@ void Servers::stop_all() {
     cancel_.cancel();
     cancel_ = {};
     clients_.clear();
+    restarts_.clear();
     seen_.reset();
 }
 
@@ -136,6 +138,12 @@ void Servers::follow(base::Time now, const std::filesystem::path& root,
     }
     if (!due_ || now < *due_) return;
     due_.reset();
+    // 途中で終わったものは、何度か起こし直す。いつも落ちるものを起こし続けはしない。
+    if (const auto stopped = clients_.find(language.name);
+        stopped != clients_.end() && stopped->second &&
+        stopped->second->state() == lsp::Client::State::Stopped &&
+        restarts_[language.name]++ < kMostRestarts)
+        clients_.erase(stopped);
     start(language);
     if (const auto& client = clients_[language.name])
         client->open({file->path(), language_id(language, file->path()), text});
@@ -144,6 +152,10 @@ void Servers::follow(base::Time now, const std::filesystem::path& root,
 void Servers::closed(const std::filesystem::path& path) {
     for (const auto& [name, client] : clients_)
         if (client) client->close(path);
+}
+
+std::string Servers::name(const settings::Language& language) {
+    return base::path_to_utf8(base::path_from_utf8(language.server[0]).stem());
 }
 
 bool Servers::ready(const session::FileSession& file, const settings::Language& language) const {
