@@ -13,5 +13,16 @@ Velox の実装中に見つかった、Pictor・Tela・Canalis・Lorica に足�
 ## M0 で確認した点
 
 - Pictor 1f73de5 は Win32 ハンドルから Vulkan サーフェスを作れます。HWND を渡す ISurfaceProvider は Velox で実装しました。デスクトップ版の CMake は Win32 直結時も GLFW を探すので、プロバイダーを個別に無効化できるオプションを希望します。
-- Linux では GlfwSurfaceProvider が GLFW の要求拡張をそのまま返し、VulkanContext は Xlib サーフェスを作成します。Debian 13 / Xvfb で初期化に失敗し、Velox で VK_KHR_surface と VK_KHR_xlib_surface を指定すると描画できました。ネイティブハンドルに対応した拡張をプロバイダー側で保証してほしいです。設計の SDL3 は暫定的に GLFW / X11 で代替しています。
+- Linux では GlfwSurfaceProvider が GLFW の要求拡張をそのまま返し、VulkanContext は Xlib サーフェスを作成します。Debian 13 / Xvfb で初期化に失敗し、Velox で VK_KHR_surface と VK_KHR_xlib_surface を指定すると描画できました。ネイティブハンドルに対応した拡張をプロバイダー側で保証してほしいです。（M1 で SDL3 に替え、GLFW は使わなくなりました。）
 - 固定版 Lorica の quick_enforce と boundary で M0 の入口検査を実装できました。Tela、Canalis は宣言のみで動作未検証です。
+
+## M1 で確認した点
+
+| ライブラリ | 足りないもの | Velox での当面の対処 |
+|---|---|---|
+| Pictor | `FontLoader` が `.ttc` の最初の書体だけを読む。Windows の「MS ゴシック」以外の書体（MS P ゴシックなど）や Yu Gothic の一部の太さを選べない。書体の番号を渡せるとよい | 最初の書体でないフォントは使わず、次の候補に進む |
+| Pictor | 輪郭が CFF（`.otf`）のフォントを読めない | 使えないフォントとして飛ばす |
+| Pictor | GLFW を使わない構成でも CMake が GLFW を探し、無ければ取りに行く。`PICTOR_WITH_GLFW=OFF` のような切り替えがほしい | そのまま（Velox は GLFW を呼ばない） |
+| Tela | 入力欄が IME の変換中の文字を受け取れない | 変換中の文字を値に挟んで宣言し直し、確定した文字だけを Tela に渡す |
+| Tela | 画面の大きさが 16,777,216 画素までに限られ、8K の画面に届かない | 部品を置く範囲を上限に合わせて縮める |
+| Tela | 長い一覧で、選んだ行が見える所までスクロールさせる手段が無い | 見える分の行だけを宣言する |

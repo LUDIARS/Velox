@@ -1,0 +1,214 @@
+// Domain: application
+#include "app.h"
+
+#include "velox/base/wide.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <utility>
+
+namespace velox::app {
+namespace {
+
+using namespace std::chrono_literals;
+constexpr auto kBlink = 530ms;
+constexpr auto kDiskInterval = 1s;
+
+render::Surface surface_of(platform::Window& window) {
+    const auto native = window.native();
+    render::Surface surface;
+    switch (native.type) {
+        case platform::NativeWindow::Type::Win32:
+            surface.type = render::Surface::Type::Win32;
+            break;
+        case platform::NativeWindow::Type::Xlib: surface.type = render::Surface::Type::Xlib; break;
+        case platform::NativeWindow::Type::Wayland:
+            surface.type = render::Surface::Type::Wayland;
+            break;
+    }
+    surface.display = native.display;
+    surface.window = native.window;
+    surface.xid = native.xid;
+    surface.size = [&window] { return window.pixel_size(); };
+    return surface;
+}
+
+} // namespace
+
+App::App(const Options& options, platform::Window window)
+    : window_(std::move(window)),
+      mailbox_(window_.waker()),
+      appearance_(options.settings),
+      validation_(options.validation),
+      vsync_(options.vsync) {}
+App::~App() = default;
+
+std::expected<std::unique_ptr<App>, std::string> App::create(const Options& options) {
+    auto window = platform::Window::create("Velox", options.width, options.height);
+    if (!window) return std::unexpected(std::string(platform::to_string(window.error())));
+    std::unique_ptr<App> app(
+        new App(options,
+                // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): 非公開のコンストラクター (§C2.2)
+                std::move(*window)));
+    const auto problems = app->appearance_.load();
+    app->appearance_.set_scale(app->window_.scale());
+    app->appearance_.set_system_dark(app->window_.dark_mode());
+    auto renderer =
+        render::Renderer::create(surface_of(app->window_), app->pool_,
+                                 {.vsync = options.vsync, .validation = options.validation});
+    if (!renderer) return std::unexpected(std::string(render::to_string(renderer.error())));
+    app->renderer_.emplace(std::move(*renderer));
+    app->apply_settings();
+    if (app->appearance_.faces().empty())
+        return std::unexpected(std::string("使えるフォントが見つかりません"));
+    app->window_.set_modal_handler([raw = app.get()](std::vector<platform::Event>& events) {
+        for (const auto& event : events) raw->handle(event);
+        static_cast<void>(raw->draw());
+    });
+    if (options.mode != Mode::Edit) return app;
+    for (const auto& path : options.files) app->open(path);
+    if (app->files_.empty())
+        app->add(session::FileSession::untitled(app->services_, ++app->untitled_));
+    else
+        app->activate(0);
+    if (options.line > 0) app->go_to(std::to_string(options.line), true);
+    if (!problems.empty()) app->show_notice(ui::Tone::Warning, "設定: " + problems.front());
+    return app;
+}
+
+void App::apply_settings() {
+    if (appearance_.load_fonts()) renderer_->set_fonts(appearance_.faces());
+    window_.set_dark_frame(appearance_.dark());
+    dirty_ = true;
+}
+
+void App::reload_settings() {
+    const auto problems = appearance_.load();
+    apply_settings();
+    if (problems.empty())
+        notice_.reset();
+    else
+        show_notice(ui::Tone::Warning, "設定: " + problems.front());
+}
+
+void App::show_notice(ui::Tone tone, std::string text, std::vector<ui::Notice::Button> buttons) {
+    if (buttons.empty())
+        buttons.push_back(
+            {"閉じる", [this] { deferred_.emplace_back([this] { notice_.reset(); }); }});
+    notice_ = ui::Notice{.tone = tone, .text = std::move(text), .buttons = std::move(buttons)};
+    dirty_ = true;
+}
+
+void App::update_title() {
+    std::string title = (file().modified() ? "● " : "") + file().name() + " - Velox";
+    if (title == title_) return;
+    title_ = std::move(title);
+    window_.set_title(title_);
+}
+
+void App::watch_disk(base::Time now) {
+    if (!focused_ || now - disk_checked_ < kDiskInterval) return;
+    disk_checked_ = now;
+    for (const auto& file : files_)
+        file->check_disk([this, weak = std::weak_ptr(file)](session::FileSession::Disk disk) {
+            if (const auto changed = weak.lock()) disk_changed(changed, disk);
+        });
+    if (std::exchange(checking_settings_, true)) return;
+    pool_.submit(base::Priority::Low,
+                 [this, path = appearance_.file(), known = appearance_.stamp()] {
+                     mailbox_.post([this, known, stamp = session::stamp_of(path)] {
+                         checking_settings_ = false;
+                         if (stamp != known && appearance_.stamp() == known) reload_settings();
+                     });
+                 });
+}
+
+void App::handle(const platform::Event& event) {
+    const auto input = [&] {
+        if (!input_at_) input_at_ = event.at;
+        dirty_ = true;
+    };
+    if (const auto* press = std::get_if<platform::KeyPress>(&event.what)) {
+        input();
+        on_key(*press);
+    } else if (const auto* text = std::get_if<platform::TextInput>(&event.what)) {
+        input();
+        on_text(text->utf8);
+    } else if (const auto* composition = std::get_if<platform::Composition>(&event.what)) {
+        input();
+        on_composition(*composition);
+    } else if (const auto* move = std::get_if<platform::PointerMove>(&event.what)) {
+        on_move(*move);
+    } else if (const auto* button = std::get_if<platform::PointerButton>(&event.what)) {
+        input();
+        on_pointer(*button);
+    } else if (const auto* wheel = std::get_if<platform::Wheel>(&event.what)) {
+        input();
+        on_wheel(*wheel);
+    } else if (std::holds_alternative<platform::Resize>(event.what)) {
+        renderer_->resized();
+        appearance_.set_scale(window_.scale());
+        dirty_ = true;
+    } else if (const auto* focus = std::get_if<platform::FocusChange>(&event.what)) {
+        focused_ = focus->focused;
+        disk_checked_ = {}; // 戻ってきたら、外での変更をすぐに確かめる
+        dirty_ = true;
+    } else if (std::holds_alternative<platform::ThemeChange>(event.what)) {
+        appearance_.set_system_dark(window_.dark_mode());
+        window_.set_dark_frame(appearance_.dark());
+        dirty_ = true;
+    } else if (const auto* drop = std::get_if<platform::FileDrop>(&event.what)) {
+        for (const auto& path : drop->paths) open(path);
+    } else if (std::holds_alternative<platform::CloseRequest>(event.what)) {
+        request_quit();
+    }
+    for (auto& action : std::exchange(deferred_, {})) action();
+}
+
+void App::step(bool wait) {
+    const auto now = base::Clock::now();
+    int timeout = 0;
+    if (wait && !dirty_) {
+        // 次に何かが変わる時刻まで待つ。カーソルの点滅、外での変更の確認、範囲を選んでいる間の自動スクロール。
+        auto until =
+            focused_ ? std::min(blink_from_ + kBlink, disk_checked_ + kDiskInterval) : now + 1h;
+        if (drag_ == Drag::Text) until = std::min(until, now + 30ms);
+        timeout = static_cast<int>(std::clamp<std::int64_t>(
+            std::chrono::ceil<std::chrono::milliseconds>(until - now).count(), 0, 3'600'000));
+    }
+    std::vector<platform::Event> events;
+    window_.poll(events, wait && !dirty_ && timeout > 0, timeout);
+    if (mailbox_.drain() > 0) dirty_ = true;
+    for (const auto& event : events) handle(event);
+    const auto after = base::Clock::now();
+    if (drag_ == Drag::Text && events.empty()) drag_to(drag_x_, drag_y_);
+    if (focused_ && after - blink_from_ >= kBlink) {
+        blink_from_ = after;
+        caret_shown_ = !caret_shown_;
+        dirty_ = true;
+    }
+    watch_disk(after);
+}
+
+std::expected<void, std::string> App::run() {
+    window_.show();
+    while (!quit_) {
+        if (dirty_)
+            if (const auto drawn = draw(); !drawn) return std::unexpected(drawn.error());
+        step(true);
+    }
+    return {};
+}
+
+ui::Extent App::extent() const {
+    const auto look = appearance_.look();
+    const auto [width, height] = window_.pixel_size();
+    return {.width = static_cast<float>(width) / look.scale,
+            .height = static_cast<float>(height) / look.scale,
+            .cell = look.font.advance * look.font_size,
+            .line = std::round(look.font_size * 1.5F),
+            .border = look.theme->panel_border};
+}
+
+} // namespace velox::app

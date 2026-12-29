@@ -1,0 +1,143 @@
+// Domain: application
+#include "bench.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+namespace velox::app {
+namespace {
+
+using namespace std::chrono_literals;
+
+std::string_view log_name(text::Encoding encoding) noexcept {
+    switch (encoding) {
+        case text::Encoding::ShiftJis: return "SJIS";
+        case text::Encoding::Utf16Le:
+        case text::Encoding::Utf16Be: return "UTF16";
+        default: return "UTF8";
+    }
+}
+
+/// 画面に出るまで描く。大きさが変わった直後などは 1 回では出ない。
+std::expected<render::FrameReport, std::string> present(App& app) {
+    for (int attempt = 0; attempt < 10; ++attempt) {
+        const auto report = app.draw();
+        if (!report || report->presented) return report;
+        app.step(false);
+    }
+    return std::unexpected(std::string("画面に出せません"));
+}
+
+/// 数え終わるまで待つ。
+bool wait_index(App& app) {
+    const auto limit = base::Clock::now() + 30s;
+    while (app.file().times().index == 0 && base::Clock::now() < limit) {
+        app.step(false);
+        std::this_thread::sleep_for(200us);
+    }
+    return app.file().times().index > 0;
+}
+
+} // namespace
+
+std::expected<void, std::string> bench_open(App& app, const std::filesystem::path& path) {
+    std::error_code error;
+    const auto bytes = std::filesystem::file_size(path, error);
+    if (error) return std::unexpected(std::string("計測するファイルを読めません"));
+    for (int run = 0; run <= 20; ++run) {
+        const auto start = base::Clock::now();
+        app.replace_active(path);
+        const auto opened = base::Clock::now();
+        const auto frame = present(app);
+        if (!frame) return std::unexpected(frame.error());
+        const double total = base::elapsed_ms(start, frame->end);
+        const auto& times = app.file().times();
+        const double open = base::elapsed_ms(start, opened);
+        const double drawn =
+            frame->glyph_ms + frame->acquire_ms + frame->submit_ms + frame->present_ms;
+        std::printf(
+            "open run=%d bytes=%zu encoding=%s estimate=%zu dispatch=0.000000 prepare=%.6f "
+            "mmap=%.6f encoding_ms=%.6f split=%.6f "
+            "glyph=%.6f submit=%.6f present=%.6f total=%.6f acquire=%.6f text=%zu width=%u "
+            "height=%u image=%u images=%u optimal=1 queued=1\n",
+            run, static_cast<std::size_t>(bytes), log_name(app.file().encoding()).data(),
+            app.file().estimated_lines(), std::max(0.0, open - times.map - times.detect), times.map,
+            times.detect, std::max(0.0, total - open - drawn), frame->glyph_ms, frame->submit_ms,
+            frame->present_ms, total, frame->acquire_ms, frame->glyphs, frame->width, frame->height,
+            frame->image, frame->images);
+        if (!wait_index(app)) return std::unexpected(std::string("行を数え終わりません"));
+        std::printf("index run=%d lines=%zu index_ms=%.6f\n", run,
+                    app.file().document().text().line_count(), app.file().times().index);
+        // 数え終わった後の画面も出しておき、次の回に残さない。
+        if (const auto after = present(app); !after) return std::unexpected(after.error());
+        const auto until = base::Clock::now() + 30ms;
+        while (base::Clock::now() < until) {
+            app.step(false);
+            std::this_thread::sleep_for(1ms);
+        }
+    }
+    std::puts("benchmark complete");
+    return {};
+}
+
+std::expected<void, std::string> bench_keys(App& app, const std::filesystem::path& path) {
+    app.replace_active(path);
+    if (!wait_index(app)) return std::unexpected(std::string("行を数え終わりません"));
+    const std::size_t lines = app.file().document().text().line_count();
+    auto& file = app.file();
+    file.document().select(editor::Selection::caret(file.document().text().line_start(lines / 2)));
+    file.viewport().center(file.document().text(), file.document().selection().head);
+    if (const auto first = present(app); !first) return std::unexpected(first.error());
+
+    using platform::Event;
+    using platform::KeyPress;
+    using platform::TextInput;
+    struct Case {
+        std::string name;
+        std::vector<Event> events;
+    };
+    const auto key = [](base::Key code, base::Modifiers modifiers = {}) {
+        return Event{KeyPress{code, modifiers, false}, {}};
+    };
+    const std::vector<Case> cases{
+        {"type",
+         {Event{TextInput{"a"}, {}}, Event{TextInput{"("}, {}}, Event{TextInput{"漢"}, {}},
+          Event{TextInput{" "}, {}}}},
+        {"enter", {key(base::Key::Enter)}},
+        {"backspace", {key(base::Key::Backspace)}},
+        {"undo", {key(base::Key::Z, {.control = true})}},
+        {"down", {key(base::Key::Down)}},
+        {"pagedown", {key(base::Key::PageDown)}},
+    };
+    for (const auto& test : cases) {
+        std::vector<double> samples;
+        constexpr int kSamples = 300;
+        for (int i = -10; i < kSamples; ++i) {
+            // 実際の入力と同じように、前のフレームが終わってから次の入力が来る。
+            std::this_thread::sleep_for(2ms);
+            app.step(false);
+            Event event = test.events[static_cast<std::size_t>(i + 10) % test.events.size()];
+            event.at = base::Clock::now();
+            app.handle(event);
+            const auto frame = present(app);
+            if (!frame) return std::unexpected(frame.error());
+            if (i >= 0) samples.push_back(base::elapsed_ms(event.at, frame->end));
+        }
+        std::ranges::sort(samples);
+        const auto at = [&](double portion) {
+            return samples[static_cast<std::size_t>(portion *
+                                                    static_cast<double>(samples.size() - 1))];
+        };
+        std::printf("keys case=%s count=%zu median=%.6f p99=%.6f max=%.6f\n", test.name.c_str(),
+                    samples.size(), at(0.5), at(0.99), samples.back());
+    }
+    std::puts("benchmark complete");
+    return {};
+}
+
+} // namespace velox::app

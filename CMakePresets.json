@@ -1,0 +1,41 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {"name": "base", "hidden": true, "generator": "Ninja", "binaryDir": "${sourceDir}/build/${presetName}",
+     "cacheVariables": {"CMAKE_EXPORT_COMPILE_COMMANDS": "ON"}},
+    {"name": "clang", "hidden": true, "inherits": "base",
+     "condition": {"type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows"},
+     "cacheVariables": {"CMAKE_CXX_COMPILER": "clang++-19", "CMAKE_C_COMPILER": "clang-19", "CMAKE_CXX_FLAGS": "-stdlib=libc++"}},
+    {"name": "ninja-dev", "displayName": "開発 (Clang, 最適化とデバッグ情報)", "inherits": "clang",
+     "cacheVariables": {"CMAKE_BUILD_TYPE": "RelWithDebInfo"}},
+    {"name": "release", "displayName": "配布と計測 (Clang)", "inherits": "clang",
+     "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}},
+    {"name": "verify", "displayName": "検証 (Clang, 警告をエラーにする)", "inherits": "release",
+     "cacheVariables": {"LUDIARS_CXX_WARNINGS_AS_ERRORS": "ON"}},
+    {"name": "asan-ubsan", "displayName": "AddressSanitizer と UBSan (Clang)", "inherits": "clang",
+     "cacheVariables": {"CMAKE_BUILD_TYPE": "RelWithDebInfo", "LUDIARS_CXX_SANITIZE": "asan-ubsan", "LUDIARS_CXX_HARDENING": "ON"}},
+    {"name": "tsan", "displayName": "ThreadSanitizer (Clang)", "inherits": "clang",
+     "cacheVariables": {"CMAKE_BUILD_TYPE": "RelWithDebInfo", "LUDIARS_CXX_SANITIZE": "tsan", "LUDIARS_CXX_HARDENING": "ON"}},
+    {"name": "windows", "displayName": "Windows (MSVC)", "generator": "Visual Studio 18 2026", "architecture": "x64",
+     "binaryDir": "${sourceDir}/build/${presetName}",
+     "condition": {"type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows"},
+     "cacheVariables": {"LUDIARS_CXX_WARNINGS_AS_ERRORS": "ON"}}
+  ],
+  "buildPresets": [
+    {"name": "ninja-dev", "configurePreset": "ninja-dev"},
+    {"name": "release", "configurePreset": "release"},
+    {"name": "verify", "configurePreset": "verify"},
+    {"name": "asan-ubsan", "configurePreset": "asan-ubsan"},
+    {"name": "tsan", "configurePreset": "tsan"},
+    {"name": "windows", "configurePreset": "windows", "configuration": "Release"}
+  ],
+  "testPresets": [
+    {"name": "common", "hidden": true, "output": {"outputOnFailure": true}, "execution": {"noTestsAction": "error", "jobs": 4}},
+    {"name": "ninja-dev", "inherits": "common", "configurePreset": "ninja-dev"},
+    {"name": "verify", "inherits": "common", "configurePreset": "verify"},
+    {"name": "asan-ubsan", "inherits": "common", "configurePreset": "asan-ubsan",
+     "environment": {"ASAN_OPTIONS": "detect_stack_use_after_return=1:alloc_dealloc_mismatch=0"}},
+    {"name": "tsan", "inherits": "common", "configurePreset": "tsan"},
+    {"name": "windows", "inherits": "common", "configurePreset": "windows", "configuration": "Release"}
+  ]
+}
