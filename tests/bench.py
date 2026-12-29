@@ -36,6 +36,17 @@ with tempfile.TemporaryDirectory() as folder:
     dense.write_bytes(b"a\n" * 3000 + (b"abcdefgh" * 25 + b"\n") * 3000)
     if "benchmark complete" not in run(dense, "--bench-keys"):
         sys.exit("描く量が増えるファイルで、計測が途中で終わりました")
+    big = pathlib.Path(folder) / "big.txt"
+    big.write_bytes(b"0123456789abcdef 0123456789abcdef\n" * 3_000_000)
+    for _ in range(3):
+        start = next(line for line in run(big, "--bench-start").splitlines() if line.startswith("start "))
+        print(start)
+        values = dict(field.split("=") for field in start.split()[1:])
+        if not 0 < float(values["first_present_ms"]) < 60_000 or float(values["idle_mb"]) <= 0:
+            sys.exit(f"起動の計測の値が違います: {start}")
+        # Windows ではマップしたまま使うので、開いて増えるメモリーは 50MB 以内のはず。
+        if sys.platform == "win32" and float(values["added_mb"]) > 50:
+            sys.exit(f"100MB を開いて増えたメモリーが多すぎます: {start}")
     keys = run(path, "--bench-keys")
     if keys.count("keys case=") != 6 or "benchmark complete" not in keys:
         sys.exit(f"キー入力の計測が途中で終わりました\n{keys}")

@@ -18,4 +18,8 @@ namespace velox::app {
 [[nodiscard]] std::expected<void, std::string> bench_keys(App& app,
                                                           const std::filesystem::path& path);
 
+/// プロセスができてから最初の表示までと、path を開いて数え終わるまでに増えたメモリーを書き出す。
+[[nodiscard]] std::expected<void, std::string> bench_start(App& app,
+                                                           const std::filesystem::path& path);
+
 } // namespace velox::app

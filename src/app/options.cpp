@@ -11,10 +11,12 @@ namespace velox::app {
 std::expected<Options, std::string> parse_options(
     const std::vector<std::filesystem::path>& arguments) {
     constexpr const char* kUsage =
-        "velox [ファイル...] [--line 行] [--settings ファイル] [--size 幅x高さ] [--vsync] "
+        "velox [ファイル...] [--line 行] [--settings ファイル] [--size 幅x高さ] "
+        "[--new-window] [--vsync] "
         "[--validation]\n"
         "velox ファイル --bench       開く時間を測る\n"
-        "velox ファイル --bench-keys  キー入力から表示までの時間を測る\n";
+        "velox ファイル --bench-keys  キー入力から表示までの時間を測る\n"
+        "velox ファイル --bench-start 起動の時間と、開いたときに増えるメモリーを測る\n";
     Options options;
     const auto number = [](std::string_view text) {
         std::size_t value = 0;
@@ -28,6 +30,10 @@ std::expected<Options, std::string> parse_options(
             options.mode = Mode::BenchOpen;
         else if (argument == "--bench-keys")
             options.mode = Mode::BenchKeys;
+        else if (argument == "--bench-start")
+            options.mode = Mode::BenchStart;
+        else if (argument == "--new-window")
+            options.own_window = true;
         else if (argument == "--validation")
             options.validation = true;
         else if (argument == "--vsync")
