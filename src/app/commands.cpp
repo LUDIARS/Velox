@@ -112,6 +112,7 @@ void App::execute(Command command) {
         case Command::GoToLine: open_line_prompt(); break;
         case Command::GoToDefinition: go_to_definition(); break;
         case Command::FindReferences: find_references(); break;
+        case Command::ShowType: show_type(); break;
         case Command::FindSymbol: open_symbol_palette(); break;
         case Command::FindSymbolInFile: open_outline_palette(); break;
         case Command::GoBack: travel(false); break;

@@ -2,10 +2,13 @@
 // 定義や使っている所への移動と、プロジェクトの概要。
 #include "app.h"
 #include "velox/analysis/overview.h"
+#include "velox/base/unicode.h"
 #include "velox/base/wide.h"
 #include "velox/editor/motion.h"
 
 #include <algorithm>
+#include <map>
+#include <sstream>
 #include <utility>
 
 namespace velox::app {
@@ -36,6 +39,17 @@ bool is_name(std::string_view text) noexcept {
                       (c >= 'A' && c <= 'Z') || static_cast<unsigned char>(c) >= 0x80;
            });
 }
+
+/// head にある名前。カーソルが名前のすぐ後ろにあるときも、その名前とする。無ければ空。
+editor::Selection name_at(const text::Text& text, std::size_t head) {
+    const auto here = editor::word_at(text, head);
+    if (is_name(text.slice(here.begin(), here.end()))) return here;
+    const auto before = editor::word_at(text, head > 0 ? head - 1 : 0);
+    if (before.end() == head && is_name(text.slice(before.begin(), before.end()))) return before;
+    return editor::Selection::caret(head);
+}
+
+constexpr std::size_t kMostShown = 500; // 使っている所の一覧に出す行の長さ
 
 } // namespace
 
@@ -119,9 +133,94 @@ void App::go_to_definition() {
             }
         }
     }
-    const auto word = editor::word_at(text, head);
+    const auto word = name_at(text, head);
     const std::string name = text.slice(word.begin(), word.end());
-    if (!is_name(name)) return;
+    if (name.empty()) return;
+    if (ask_server(lsp::Question::Definition, word.begin(),
+                   [this, name, head](const lsp::Answer& answer) {
+                       if (answer.places.empty())
+                           define_from_index(name, head);
+                       else
+                           show_answers(name, answer.places);
+                   }))
+        return;
+    define_from_index(name, head);
+}
+
+bool App::ask_server(lsp::Question question, std::size_t at,
+                     std::function<void(const lsp::Answer&)> answered) {
+    const auto& language = appearance_.language(file());
+    if (!servers_.ready(file(), language)) return false;
+    servers_.ask(
+        question, file(), language, at,
+        [this, answered = std::move(answered), weak = std::weak_ptr(files_[active_]),
+         text = file().document().text()](const auto& answer) {
+            // 待っている間に、別のファイルに移ったか書き足したら、もう出さない。
+            if (weak.lock() != files_[active_] || !file().document().text().same_version(text))
+                return;
+            answered(answer.value_or(lsp::Answer{}));
+            dirty_ = true;
+        });
+    return true;
+}
+
+void App::show_answers(const std::string& name, const std::vector<lsp::Place>& places) {
+    const auto path_of = [this](const lsp::Place& place) {
+        std::string path = project_.relative(place.path);
+        return path.empty() ? base::path_to_utf8(place.path) : path; // 外のヘッダーは絶対パス
+    };
+    if (places.size() == 1) {
+        remember_place();
+        jump(path_of(places[0]), places[0].line, places[0].column);
+        return;
+    }
+    ui::Palette::Request request{
+        .placeholder = name + " の定義", .choices = {}, .done = {}, .changed = {}};
+    for (const auto& place : places) {
+        const std::size_t start = std::min(place.text.find_first_not_of(" \t"), place.text.size());
+        request.choices.push_back(
+            {place.text.substr(start), path_of(place) + ":" + std::to_string(place.line + 1), {}});
+    }
+    request.done = [this, places, path_of](std::optional<std::size_t> choice, const std::string&) {
+        if (!choice) return;
+        deferred_.emplace_back([this, place = places[*choice], path = path_of(places[*choice])] {
+            remember_place();
+            jump(path, place.line, place.column);
+        });
+    };
+    palette_.open(std::move(request));
+}
+
+void App::show_type() {
+    const auto& document = file().document();
+    const std::size_t at = name_at(document.text(), document.selection().head).begin();
+    const bool asked = ask_server(lsp::Question::Hover, at, [this](const lsp::Answer& answer) {
+        ui::Palette::Request request{.placeholder = "型と説明 (選ぶと、その行を写します)",
+                                     .choices = {},
+                                     .done = {},
+                                     .changed = {}};
+        std::istringstream lines(answer.hover);
+        for (std::string line; std::getline(lines, line);)
+            if (line.find_first_not_of(" \t\r") != std::string::npos && !line.starts_with("```"))
+                request.choices.push_back({line, {}, {}});
+        if (request.choices.empty()) {
+            show_notice(ui::Tone::Neutral, "ここには、出せる説明がありません");
+            return;
+        }
+        request.done = [this, choices = request.choices](std::optional<std::size_t> choice,
+                                                         const std::string&) {
+            if (choice) window_.set_clipboard(choices[*choice].title);
+        };
+        palette_.open(std::move(request));
+    });
+    if (!asked)
+        show_notice(ui::Tone::Neutral,
+                    "型を見るには、言語サーバーが要ります。設定の server を見てください");
+}
+
+void App::define_from_index(const std::string& name, std::size_t head) {
+    const auto& text = file().document().text();
+    const auto word = name_at(text, head);
     if (!symbols_.index()) {
         show_notice(ui::Tone::Neutral, symbols_.building()
                                            ? "索引を作っています。少し待ってください"
@@ -158,15 +257,45 @@ void App::go_to_definition() {
 void App::find_references() {
     const auto& document = file().document();
     const auto selection = document.selection();
-    const auto word =
-        selection.empty() ? editor::word_at(document.text(), selection.head) : selection;
+    const auto word = selection.empty() ? name_at(document.text(), selection.head) : selection;
     const std::string name = document.text().slice(word.begin(), word.end());
     if (!is_name(name)) return;
     if (project_.root().empty()) project_.adopt(file().path());
-    find_.set_query({.text = name, .regex = false, .match_case = true, .whole_word = true});
-    include_.clear();
-    remember_place();
-    run_project_find();
+    const auto by_name = [this, name] {
+        find_.set_query({.text = name, .regex = false, .match_case = true, .whole_word = true});
+        include_.clear();
+        remember_place();
+        run_project_find();
+    };
+    if (!ask_server(
+            lsp::Question::References, word.begin(),
+            [this, name, by_name](const lsp::Answer& answer) {
+                if (answer.places.empty()) {
+                    by_name();
+                    return;
+                }
+                std::map<std::filesystem::path, std::map<std::size_t, std::string>> files;
+                for (const auto& place : answer.places) files[place.path][place.line] = place.text;
+                std::vector<project::FileHits> hits;
+                for (auto& [path, lines] : files) {
+                    std::string shown = project_.relative(path);
+                    if (shown.empty()) shown = base::path_to_utf8(path);
+                    auto& one = hits.emplace_back(project::FileHits{std::move(shown), {}});
+                    for (auto& [line, text] : lines) {
+                        const std::size_t end = base::floor_boundary(text, kMostShown);
+                        one.hits.push_back({.line = line + 1,
+                                            .text = text.substr(0, end),
+                                            .shortened = end < text.size(),
+                                            .matches = {}});
+                    }
+                }
+                remember_place();
+                if (auto pattern = search::Pattern::compile(
+                        {.text = name, .regex = false, .match_case = true, .whole_word = true}))
+                    result_pattern_ = *pattern;
+                project_.list(name + " を使っている所 (言語サーバー)", hits, results_page());
+            }))
+        by_name();
 }
 
 void App::open_symbol_palette() {

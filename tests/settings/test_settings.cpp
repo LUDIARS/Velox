@@ -66,6 +66,8 @@ insert_spaces = false
     LAPILLI_CHECK(settings.language_for("x.ini").name == "Ini" &&
                   !settings.language_for("x.ini").insert_spaces);
     LAPILLI_CHECK_EQ(settings.language_for("readme").tab_width, 4);
+    LAPILLI_CHECK(settings.language_for("a.cpp").server == std::vector<std::string>{"clangd"});
+    LAPILLI_CHECK(settings.language_for("a.py").server.empty());
     LAPILLI_CHECK(!settings.keys.find({Key::S, {.control = true}}));
     LAPILLI_CHECK(settings.keys.find({Key::K, {.control = true}}) == Command::DeleteLine);
 }

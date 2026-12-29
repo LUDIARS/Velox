@@ -104,6 +104,25 @@ void Project::search(const search::Pattern& pattern, const std::string& title,
         });
 }
 
+void Project::list(const std::string& title, std::span<const project::FileHits> hits,
+                   const std::shared_ptr<session::FileSession>& out) {
+    search_cancel_.cancel();
+    search_cancel_ = {};
+    results_ = out;
+    current_ = static_cast<std::size_t>(-1);
+    std::string text = "# " + title + "\n\n";
+    std::size_t lines = 0;
+    for (const auto& file : hits) {
+        text += project::format_hits(file);
+        lines += file.hits.size();
+    }
+    text += "# " + grouped(lines) + " 行、" + grouped(hits.size()) + " ファイル\n";
+    out->start_output(text);
+    out->finish_output();
+    locations_ =
+        std::make_shared<const std::vector<project::Location>>(project::parse_results(text));
+}
+
 std::optional<project::Location> Project::step(bool forward) {
     if (!locations_ || locations_->empty()) return std::nullopt;
     const std::size_t count = locations_->size();

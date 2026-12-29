@@ -20,7 +20,8 @@ const Language kPlain{.name = "テキスト",
                       .extensions = {},
                       .tab_width = 4,
                       .insert_spaces = true,
-                      .rules = syntax::known_rules({})};
+                      .rules = syntax::known_rules({}),
+                      .server = {}};
 
 std::vector<Language> default_languages() {
     std::vector<Language> languages{
@@ -28,20 +29,23 @@ std::vector<Language> default_languages() {
          {"cpp", "cc", "cxx", "c", "h", "hh", "hpp", "hxx", "inl", "ipp", "ixx", "cppm"},
          4,
          true,
+         {},
          {}},
-        {"GLSL", {"glsl", "vert", "frag", "comp", "geom", "hlsl"}, 4, true, {}},
-        {"CMake", {"cmake"}, 2, true, {}},
-        {"Python", {"py"}, 4, true, {}},
-        {"Rust", {"rs"}, 4, true, {}},
-        {"TypeScript", {"ts", "tsx", "js", "jsx", "mjs"}, 2, true, {}},
-        {"JSON", {"json", "jsonc"}, 2, true, {}},
-        {"TOML", {"toml"}, 2, true, {}},
-        {"YAML", {"yml", "yaml"}, 2, true, {}},
-        {"Markdown", {"md", "markdown"}, 2, true, {}},
-        {"Makefile", {"mk", "makefile"}, 4, false, {}},
-        {"Go", {"go"}, 4, false, {}},
+        {"GLSL", {"glsl", "vert", "frag", "comp", "geom", "hlsl"}, 4, true, {}, {}},
+        {"CMake", {"cmake"}, 2, true, {}, {}},
+        {"Python", {"py"}, 4, true, {}, {}},
+        {"Rust", {"rs"}, 4, true, {}, {}},
+        {"TypeScript", {"ts", "tsx", "js", "jsx", "mjs"}, 2, true, {}, {}},
+        {"JSON", {"json", "jsonc"}, 2, true, {}, {}},
+        {"TOML", {"toml"}, 2, true, {}, {}},
+        {"YAML", {"yml", "yaml"}, 2, true, {}, {}},
+        {"Markdown", {"md", "markdown"}, 2, true, {}, {}},
+        {"Makefile", {"mk", "makefile"}, 4, false, {}, {}},
+        {"Go", {"go"}, 4, false, {}, {}},
     };
     for (auto& language : languages) language.rules = syntax::known_rules(language.name);
+    // rust-analyzer などは、開いただけでプロジェクトの中のコードを動かすので、既定では使わない。
+    languages.front().server = {"clangd"};
     return languages;
 }
 
@@ -196,13 +200,15 @@ void read_languages(const toml::table& root, std::vector<Language>& languages,
                                                                 .extensions = {},
                                                                 .tab_width = 4,
                                                                 .insert_spaces = true,
-                                                                .rules = syntax::known_rules({})};
+                                                                .rules = syntax::known_rules({}),
+                                                                .server = {}};
         reader.read("extensions", language.extensions);
         for (auto& extension : language.extensions)
             extension = lower(extension.starts_with('.') ? extension.substr(1) : extension);
         reader.read("tab_width", language.tab_width, 1, 16);
         reader.read("insert_spaces", language.insert_spaces);
         read_rules(reader, language.rules);
+        reader.read("server", language.server);
         added.push_back(std::move(language));
     }
     languages.insert(languages.begin(), added.begin(), added.end());
@@ -376,6 +382,9 @@ mode = "system"   # system、light、dark
 # extensions = ["cpp", "h", "hpp"]
 # tab_width = 4
 # insert_spaces = true
+# 言語サーバー。C++ では、PATH に clangd があり、プロジェクトに compile_commands.json があれば
+# 使います。使わないときは [] にします。
+# server = ["clangd", "--compile-commands-dir=build/verify"]
 # 知らない言語にも、決まりを書けば色が付きます。
 # [[language]]
 # name = "Lua"

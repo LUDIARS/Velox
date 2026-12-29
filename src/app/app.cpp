@@ -102,6 +102,7 @@ void App::apply_settings() {
             extensions.insert(extensions.end(), language.extensions.begin(),
                               language.extensions.end());
     symbols_.set_extensions(std::move(extensions));
+    servers_.configure(appearance_.settings().languages);
     assistant_.configure(appearance_.settings().ai);
     voice_.configure(appearance_.settings().voice);
     preview_.set_languages(
@@ -217,6 +218,7 @@ void App::step(bool wait) {
         auto until =
             focused_ ? std::min(blink_from_ + kBlink, disk_checked_ + kDiskInterval) : now + 1h;
         if (const auto due = preview_.due()) until = std::min(until, *due);
+        if (const auto due = servers_.due()) until = std::min(until, *due);
         if (completion_due_) until = std::min(until, *completion_due_);
         if (drag_ == Drag::Text) until = std::min(until, now + 30ms);
         timeout = static_cast<int>(std::clamp<std::int64_t>(
@@ -235,6 +237,7 @@ void App::step(bool wait) {
     }
     watch_disk(after);
     update_completion(after);
+    servers_.follow(after, project_.root(), files_[active_], appearance_.language(file()));
     preview_.update(after);
 }
 

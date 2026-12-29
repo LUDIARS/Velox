@@ -31,6 +31,16 @@ void App::run_project_find() {
         if (open->modified() && !open->is_scratch())
             if (std::string path = project_.relative(open->path()); !path.empty())
                 unsaved.emplace(std::move(path), open->document().text());
+    const auto results = results_page();
+    result_pattern_ = *pattern;
+    project_.search(*pattern,
+                    query.text + (include_.empty() ? std::string() : " (" + include_ + ")"),
+                    include_, std::move(unsaved), results, [this] { dirty_ = true; });
+    find_.close();
+    panel_.blur();
+}
+
+std::shared_ptr<session::FileSession> App::results_page() {
     auto results = project_.results();
     if (!results || std::ranges::find(files_, results) == files_.end()) {
         results = session::FileSession::scratch(services_, "検索の結果");
@@ -38,12 +48,7 @@ void App::run_project_find() {
     } else {
         activate(static_cast<std::size_t>(std::ranges::find(files_, results) - files_.begin()));
     }
-    result_pattern_ = *pattern;
-    project_.search(*pattern,
-                    query.text + (include_.empty() ? std::string() : " (" + include_ + ")"),
-                    include_, std::move(unsaved), results, [this] { dirty_ = true; });
-    find_.close();
-    panel_.blur();
+    return results;
 }
 
 void App::toggle_preview() {
