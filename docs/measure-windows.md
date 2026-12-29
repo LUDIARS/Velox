@@ -1,6 +1,6 @@
 # Windows の実機で測る
 
-CI の「velox-windows-x64」を展開したフォルダーで、次の 2 つを実行します。Python 3.9.6 以上が要ります。計測の間（合わせて 1 分ほど）は、キーボードとマウスに触らないでください。
+CI の「velox-windows-x64」を展開したフォルダーで、次の 3 つを実行します。Python 3.9.6 以上が要ります。計測の間（合わせて 1 分ほど）は、キーボードとマウスに触らないでください。
 
 1. 開く時間と、全行を数え終わるまでの時間
 
@@ -16,7 +16,13 @@ CI の「velox-windows-x64」を展開したフォルダーで、次の 2 つを
    type keys.txt
    ```
 
-`result\report.md` と `keys.txt` の中身が結果です。1 の `total` と `index_ms` は 10ms 以内、2 の `median` は 4ms 以内、`p99` は 8ms 以内が目標です。
+3. 起動の時間と、開いて増えるメモリー（5 回）
+
+   ```bat
+   for /l %i in (1,1,5) do .\velox.exe fixtures\100MB.cpp --bench-start
+   ```
+
+`result\report.md` と `keys.txt` の中身が結果です。1 の `total` と `index_ms` は 10ms 以内、2 の `median` は 4ms 以内、`p99` は 8ms 以内、3 の `first_present_ms` は 150ms 以内、`added_mb` は 50 以内が目標です。
 
 ## 測った結果
 

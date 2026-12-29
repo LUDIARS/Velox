@@ -260,6 +260,10 @@ bool Window::dark_mode() const noexcept { return SDL_GetSystemTheme() == SDL_SYS
 void Window::set_dark_frame(bool /*dark*/) {}
 void Window::set_modal_handler(std::function<void(std::vector<Event>&)> /*handler*/) {}
 void Window::show() { SDL_ShowWindow(impl_->window); }
+void Window::raise() {
+    SDL_RestoreWindow(impl_->window);
+    SDL_RaiseWindow(impl_->window);
+}
 void Window::set_title(std::string_view title) {
     SDL_SetWindowTitle(impl_->window, std::string(title).c_str());
 }

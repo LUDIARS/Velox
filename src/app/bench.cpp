@@ -1,6 +1,8 @@
 // Domain: application
 #include "bench.h"
 
+#include "velox/platform/process.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -136,6 +138,33 @@ std::expected<void, std::string> bench_keys(App& app, const std::filesystem::pat
         std::printf("keys case=%s count=%zu median=%.6f p99=%.6f max=%.6f\n", test.name.c_str(),
                     samples.size(), at(0.5), at(0.99), samples.back());
     }
+    std::puts("benchmark complete");
+    return {};
+}
+
+std::expected<void, std::string> bench_start(App& app, const std::filesystem::path& path) {
+    app.show();
+    app.step(false);
+    if (const auto first = present(app); !first) return std::unexpected(first.error());
+    const double started = platform::process_age_ms();
+    const auto rest = [&](std::chrono::milliseconds time) {
+        for (const auto until = base::Clock::now() + time; base::Clock::now() < until;) {
+            app.step(false);
+            std::this_thread::sleep_for(1ms);
+        }
+        return present(app).has_value();
+    };
+    // 起動のときの裏の仕事が落ち着いてから、増えた分だけを測る。
+    if (!rest(500ms)) return std::unexpected(std::string("画面に出せません"));
+    const std::size_t before = platform::private_bytes();
+    app.replace_active(path);
+    if (!wait_index(app) || !rest(1000ms))
+        return std::unexpected(std::string("行を数え終わりません"));
+    const std::size_t after = platform::private_bytes();
+    constexpr double kMegabyte = 1024 * 1024;
+    std::printf("start first_present_ms=%.3f idle_mb=%.1f added_mb=%.1f\n", started,
+                static_cast<double>(before) / kMegabyte,
+                (static_cast<double>(after) - static_cast<double>(before)) / kMegabyte);
     std::puts("benchmark complete");
     return {};
 }

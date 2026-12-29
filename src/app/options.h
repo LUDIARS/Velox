@@ -9,7 +9,7 @@
 
 namespace velox::app {
 
-enum class Mode : std::uint8_t { Edit, BenchOpen, BenchKeys };
+enum class Mode : std::uint8_t { Edit, BenchOpen, BenchKeys, BenchStart };
 
 struct Options {
     std::vector<std::filesystem::path> files;
@@ -18,6 +18,7 @@ struct Options {
     int width = 1280;               // 論理ピクセル
     int height = 720;
     Mode mode = Mode::Edit;
+    bool own_window = false; // 動いている Velox に渡さず、自分のウィンドウを開く
     bool validation = false; // Vulkan の検証レイヤーを使う
     bool vsync = false;
 };

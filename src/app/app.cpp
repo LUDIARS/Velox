@@ -80,8 +80,10 @@ std::expected<std::unique_ptr<App>, std::string> App::create(const Options& opti
         for (const auto& event : events) raw->handle(event);
         static_cast<void>(raw->draw());
     });
-    if (options.mode != Mode::Edit) return app;
-    for (const auto& path : options.files) app->open(path);
+    if (options.mode == Mode::BenchOpen || options.mode == Mode::BenchKeys) return app;
+    const bool opens = options.mode == Mode::Edit; // 起動の計測では、ファイルを後から開く
+    if (opens)
+        for (const auto& path : options.files) app->open(path);
     if (app->files_.empty())
         app->add(session::FileSession::untitled(app->services_, ++app->untitled_));
     else
@@ -122,6 +124,18 @@ void App::show_notice(ui::Tone tone, std::string text, std::vector<ui::Notice::B
             {"閉じる", [this] { deferred_.emplace_back([this] { notice_.reset(); }); }});
     notice_ = ui::Notice{.tone = tone, .text = std::move(text), .buttons = std::move(buttons)};
     dirty_ = true;
+}
+
+void App::serve(std::unique_ptr<platform::RequestListener> requests) {
+    requests_ = std::move(requests);
+    requests_->start([this](const platform::OpenRequest& request) {
+        mailbox_.post([this, request] {
+            window_.raise();
+            for (const auto& path : request.files) open(path);
+            if (!request.files.empty() && request.line > 0)
+                go_to(std::to_string(request.line), true);
+        });
+    });
 }
 
 void App::update_title() {

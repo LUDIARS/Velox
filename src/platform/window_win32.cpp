@@ -415,6 +415,10 @@ void Window::show() {
     ShowWindow(impl_->window, SW_SHOWNORMAL);
     SetForegroundWindow(impl_->window);
 }
+void Window::raise() {
+    if (IsIconic(impl_->window)) ShowWindow(impl_->window, SW_RESTORE);
+    SetForegroundWindow(impl_->window);
+}
 void Window::set_title(std::string_view title) {
     SetWindowTextW(impl_->window, base::widen(title).c_str());
 }

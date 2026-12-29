@@ -12,6 +12,7 @@
 #include "side.h"
 #include "symbols.h"
 #include "velox/base/jobs.h"
+#include "velox/platform/instance.h"
 #include "velox/platform/window.h"
 #include "velox/render/renderer.h"
 #include "velox/session/cursor.h"
@@ -47,7 +48,11 @@ public:
     /// ウィンドウが閉じるまで動かす。
     [[nodiscard]] std::expected<void, std::string> run();
 
+    /// 後から起動した Velox が渡すファイルを開くようにする。
+    void serve(std::unique_ptr<platform::RequestListener> requests);
+
     // 計測のための口。
+    void show() { window_.show(); }
     [[nodiscard]] std::expected<render::FrameReport, std::string> draw();
     void step(bool wait);
     bool open(const std::filesystem::path& path);
@@ -257,6 +262,7 @@ private:
     std::string failure_;
     bool validation_ = false;
     bool vsync_ = false;
+    std::unique_ptr<platform::RequestListener> requests_; // 受信箱に送るので、最初に止める
 };
 
 } // namespace velox::app

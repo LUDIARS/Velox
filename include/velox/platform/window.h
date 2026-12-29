@@ -65,6 +65,8 @@ public:
     void set_modal_handler(std::function<void(std::vector<Event>&)> handler);
 
     void show();
+    /// 手前に出す。しまってあれば元に戻す。
+    void raise();
     void set_title(std::string_view title);
     void set_cursor(Cursor cursor);
     /// 文字を入れる場所。IME がここを基準に候補を出す。nullopt なら文字の入力を受けない。
