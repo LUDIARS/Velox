@@ -117,6 +117,7 @@ void App::execute(Command command) {
         case Command::GoBack: travel(false); break;
         case Command::GoForward: travel(true); break;
         case Command::ProjectOverview: open_overview(); break;
+        case Command::Preview: toggle_preview(); break;
         case Command::AiChat: open_chat(); break;
         case Command::AiRewrite: rewrite_selection(); break;
         case Command::AiPatterns: suggest_patterns(); break;
@@ -156,6 +157,16 @@ void App::execute(Command command) {
                                               : "このプロジェクトは AI に送りません");
             break;
         }
+        case Command::VoiceTalk:
+        case Command::VoiceOrder:
+            // キー以外から選んだときは、もう一度選ぶか Esc を押すまで聞く。
+            if (voice_.recording())
+                voice_.stop();
+            else
+                start_voice(command == Command::VoiceTalk ? Voice::Mode::Dictate
+                                                          : Voice::Mode::Command);
+            break;
+        case Command::VoiceModel: choose_voice_model(); break;
         case Command::Palette: open_command_palette(); break;
         case Command::OpenSettings: {
             std::error_code error;

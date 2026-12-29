@@ -96,12 +96,22 @@ bool App::on_field_key(const platform::KeyPress& press) {
 }
 
 void App::on_key(const platform::KeyPress& press) {
+    if (press.key == Key::Escape && voice_.active()) {
+        voice_.cancel();
+        return;
+    }
     if (panel_.has_focus() && on_field_key(press)) return;
     if (side_.focused && on_side_key(press)) return;
     if (press.key == Key::Tab && !press.modifiers.shift && !press.modifiers.control &&
         accept_ghost())
         return;
     if (const auto command = appearance_.settings().keys.find({press.key, press.modifiers})) {
+        if (*command == settings::Command::VoiceTalk || *command == settings::Command::VoiceOrder) {
+            on_voice_key(*command == settings::Command::VoiceTalk ? Voice::Mode::Dictate
+                                                                  : Voice::Mode::Command,
+                         press);
+            return;
+        }
         if (palette_.is_open()) palette_.close();
         execute(*command);
         return;

@@ -40,7 +40,19 @@ App::App(const Options& options, platform::Window window)
     : window_(std::move(window)),
       mailbox_(window_.waker()),
       appearance_(options.settings),
+      preview_(services_, {.open = [this](const std::string& target) { open_link(target); },
+                           .failed =
+                               [this](std::string reason) {
+                                   show_notice(ui::Tone::Warning, std::move(reason));
+                               },
+                           .scrolled = [this] { dirty_ = true; }}),
       assistant_(services_, options.settings.parent_path() / "ai.state"),
+      voice_(
+          services_, options.settings.parent_path() / "voice.state",
+          {.phrase = [this](const std::string& said) { on_phrase(said); },
+           .order = [this](const std::string& said) { run_order(voice::parse_order(said, true)); },
+           .failed =
+               [this](const std::string& reason) { show_notice(ui::Tone::Warning, reason); }}),
       validation_(options.validation),
       vsync_(options.vsync) {}
 App::~App() = default;
@@ -89,6 +101,9 @@ void App::apply_settings() {
                               language.extensions.end());
     symbols_.set_extensions(std::move(extensions));
     assistant_.configure(appearance_.settings().ai);
+    voice_.configure(appearance_.settings().voice);
+    preview_.set_languages(
+        std::make_shared<const std::vector<settings::Language>>(appearance_.settings().languages));
     dirty_ = true;
 }
 
@@ -142,6 +157,8 @@ void App::handle(const platform::Event& event) {
     if (const auto* press = std::get_if<platform::KeyPress>(&event.what)) {
         input();
         on_key(*press);
+    } else if (const auto* release = std::get_if<platform::KeyRelease>(&event.what)) {
+        on_voice_release(release->key);
     } else if (const auto* text = std::get_if<platform::TextInput>(&event.what)) {
         input();
         on_text(text->utf8);
@@ -162,7 +179,8 @@ void App::handle(const platform::Event& event) {
         dirty_ = true;
     } else if (const auto* focus = std::get_if<platform::FocusChange>(&event.what)) {
         focused_ = focus->focused;
-        disk_checked_ = {}; // 戻ってきたら、外での変更をすぐに確かめる
+        if (!focused_) voice_.stop(); // ほかのアプリで話したことを聞かない
+        disk_checked_ = {};           // 戻ってきたら、外での変更をすぐに確かめる
         if (focused_) project_.refresh();
         dirty_ = true;
     } else if (std::holds_alternative<platform::ThemeChange>(event.what)) {
@@ -184,6 +202,7 @@ void App::step(bool wait) {
         // 次に何かが変わる時刻まで待つ。カーソルの点滅、外での変更の確認、範囲を選んでいる間の自動スクロール。
         auto until =
             focused_ ? std::min(blink_from_ + kBlink, disk_checked_ + kDiskInterval) : now + 1h;
+        if (const auto due = preview_.due()) until = std::min(until, *due);
         if (completion_due_) until = std::min(until, *completion_due_);
         if (drag_ == Drag::Text) until = std::min(until, now + 30ms);
         timeout = static_cast<int>(std::clamp<std::int64_t>(
@@ -202,6 +221,7 @@ void App::step(bool wait) {
     }
     watch_disk(after);
     update_completion(after);
+    preview_.update(after);
 }
 
 std::expected<void, std::string> App::run() {

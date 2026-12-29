@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace velox::settings {
@@ -35,6 +36,14 @@ struct Ai {
     Effort effort = Effort::Medium;
 };
 
+/// 音声入力。認識はこのコンピューターの中で行う。
+struct Voice {
+    std::string model;           // whisper.cpp のモデルのファイル。空なら、画面で選んだもの
+    std::string language = "ja"; // "auto" なら聞き分ける
+    bool symbols = true;         // コードの中では「かっこ」などを記号に直す
+    std::vector<std::pair<std::string, std::string>> words; // 話した言葉と、入れる文字
+};
+
 struct Settings {
     std::vector<std::string> fonts;          // 前から順に探す。空なら OS の既定
     std::vector<std::string> fallback_fonts; // 上のフォントに無い文字を補う
@@ -52,6 +61,7 @@ struct Settings {
     std::vector<Language> languages; // 前にあるものが優先
     Keymap keys = Keymap::defaults();
     Ai ai;
+    Voice voice;
 
     [[nodiscard]] const Language& language_for(const std::filesystem::path& path) const;
     [[nodiscard]] const Theme& theme(bool system_dark) const noexcept;

@@ -46,6 +46,35 @@ void App::run_project_find() {
     panel_.blur();
 }
 
+void App::toggle_preview() {
+    if (preview_.is_open()) {
+        preview_.close();
+        return;
+    }
+    if (appearance_.language(file()).name != "Markdown") {
+        show_notice(ui::Tone::Neutral, "Markdown のファイル (.md) を開いてから使ってください");
+        return;
+    }
+    if (platform::WebView::available())
+        preview_.open(window_, files_[active_], appearance_.theme(), project_.root());
+    else
+        preview_.export_page(files_[active_], appearance_.theme(),
+                             std::make_shared<const std::vector<settings::Language>>(
+                                 appearance_.settings().languages));
+}
+
+void App::open_link(const std::string& target) {
+    const auto from = preview_.file();
+    if (platform::open_external(target) || !from) return;
+    const auto linked = linked_file(target, from->path(), project_.root());
+    if (linked.empty()) {
+        show_notice(ui::Tone::Warning, target + " は見つかりません");
+        return;
+    }
+    remember_place();
+    open(linked);
+}
+
 void App::open_quick_open() {
     if (project_.root().empty()) {
         execute(settings::Command::OpenFolder);

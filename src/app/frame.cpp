@@ -48,6 +48,9 @@ ui::Chrome App::chrome() {
                                           "。採用しても、保存するまでファイルは変わりません"
         : active.path().empty() ? std::string("まだ保存していません")
                                 : base::path_to_utf8(active.path());
+    if (voice_.active())
+        chrome.left.push_back(
+            {voice_.status() + "。Esc でやめる", later([this] { voice_.stop(); })});
     chrome.left.push_back({active.saving() ? "保存しています: " + path : path, {}});
     if (!document.selection().empty())
         chrome.right.push_back(
@@ -202,7 +205,16 @@ std::expected<render::FrameReport, std::string> App::draw() {
     side_left_ = static_cast<float>(width);
     if (side_.open)
         side_left_ -= std::round(side_width(static_cast<float>(width) / look.scale) * look.scale);
-    const scene::Rect area{0, top, side_left_,
+    // プレビューは、残りの右半分に置く。
+    preview_left_ = preview_.is_open() ? std::round(side_left_ / 2) : side_left_;
+    if (preview_.is_open()) {
+        preview_.set_theme(*style.theme);
+        // Web の画面は別のウィンドウで、いつも手前に出る。操作を選ぶ窓が開いている間は隠す。
+        preview_.place({preview_left_, top, side_left_ - preview_left_,
+                        std::max(0.0F, static_cast<float>(height) - top - bottom)},
+                       !palette_.is_open());
+    }
+    const scene::Rect area{0, top, preview_left_,
                            std::max(0.0F, static_cast<float>(height) - top - bottom)};
     view_.arrange(area, style, active);
     const bool in_field = panel_.has_focus();
@@ -224,6 +236,9 @@ std::expected<render::FrameReport, std::string> App::draw() {
         decoration.bands = review_.bands();
     }
     if (ghost_fresh()) decoration.ghost.text = ghost_.text;
+    if (voice_.active() && voice_.mode() == Voice::Mode::Dictate && !in_field &&
+        !voice_.partial().empty())
+        decoration.ghost.text = spoken_text(voice_.partial());
     view_.draw(scene_, style, active, in_field ? view::Preedit{} : preedit_, decoration,
                !in_field && !side_.focused && focused_ && caret_shown_);
     if (side_.open)

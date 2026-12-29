@@ -49,6 +49,10 @@ K.M. が決めた事項です。変える必要があると思ったら、変え
 | tree-sitter | v0.27.3 | 構文木 | MIT |
 | tree-sitter-cpp | v0.23.4 | C++ の文法 | MIT |
 | nlohmann/json | v3.11.3（Canalis と同じ版） | 索引と AI のやり取り | MIT |
+| MD4C | 0.6.0 | Markdown の解析 | MIT |
+| WebView2 SDK | 1.0.4443.33（NuGet。SHA-256 で確かめる） | Windows のプレビュー | BSD-3-Clause |
+| miniaudio | 0.11.26 | 録音 | MIT-0 |
+| whisper.cpp | v1.9.6 | 音声の認識。モデルは含めない | MIT |
 | SDL | 3.4.22 | Linux と macOS のウィンドウ | Zlib |
 
 取り込み方で分かっていること:
