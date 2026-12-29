@@ -49,7 +49,7 @@ jobs:
           python3 tests/test_measure.py
           xvfb-run -a python3 tests/bench.py build/velox
           xvfb-run -a python3 tools/measure.py run --exe build/velox --case 100MB.cpp --build "$GITHUB_SHA" \
-            --configuration Release --gpu "llvmpipe" --out report
+            --configuration Release --out report
           { echo "Linux のランナーでのソフトウェア描画の値です。"; cat report/report.md; } >> "$GITHUB_STEP_SUMMARY"
 
   windows:
