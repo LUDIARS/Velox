@@ -34,6 +34,7 @@ void Project::refresh(std::function<void()> ready) {
         services.mailbox.post([this, files, cancel, ready] {
             if (cancel.cancelled()) return;
             files_ = files;
+            if (listed) listed();
             if (ready) ready();
         });
     });

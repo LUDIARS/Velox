@@ -14,10 +14,6 @@
 
 namespace velox::ui {
 
-/// query の文字が candidate
-/// に順に出てくれば、近さの点数。大きいほど近い。大文字と小文字は区別しない。
-[[nodiscard]] std::optional<int> match_score(std::string_view query, std::string_view candidate);
-
 /// Thread-safety: main-thread-only
 class Palette {
 public:
@@ -34,10 +30,14 @@ public:
         std::function<void(std::optional<std::size_t> choice, const std::string& query)> done;
         /// 文字が変わるたびに呼ぶ (行への移動の先読みなど)。
         std::function<void(const std::string& query)> changed;
+        /// 候補は呼び出し側が絞る。changed のあとで show に渡したものを、そのままの順で出す。
+        bool filtered = false;
     };
 
     void open(Request request);
     void close();
+    /// filtered の窓の候補を差し替える。
+    void show(std::vector<Choice> choices);
     [[nodiscard]] bool is_open() const noexcept { return open_; }
     [[nodiscard]] const std::string& query() const noexcept { return query_; }
     void set_query(std::string query);

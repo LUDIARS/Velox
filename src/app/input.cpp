@@ -206,6 +206,12 @@ void App::on_pointer(const platform::PointerButton& event) {
     if (!gutter && !inside(view_.text_area(), event.x, event.y)) return;
     const std::size_t at = view_.hit(style, active, event.x, event.y);
     drag_ = Drag::Text;
+    if (event.modifiers.control && event.clicks == 1 && !gutter) {
+        document.select(editor::Selection::caret(at));
+        drag_ = Drag::None;
+        execute(settings::Command::GoToDefinition);
+        return;
+    }
     if (event.clicks == 2 && project_.is_results(active)) {
         document.select(editor::Selection::caret(at));
         open_result();

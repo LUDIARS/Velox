@@ -60,6 +60,7 @@ std::expected<std::unique_ptr<App>, std::string> App::create(const Options& opti
     if (!renderer) return std::unexpected(std::string(render::to_string(renderer.error())));
     app->renderer_.emplace(std::move(*renderer));
     app->apply_settings();
+    app->project_.listed = [raw = app.get()] { raw->symbols_.update(raw->project_.files()); };
     if (app->appearance_.faces().empty())
         return std::unexpected(std::string("使えるフォントが見つかりません"));
     app->window_.set_modal_handler([raw = app.get()](std::vector<platform::Event>& events) {
@@ -80,6 +81,12 @@ std::expected<std::unique_ptr<App>, std::string> App::create(const Options& opti
 void App::apply_settings() {
     if (appearance_.load_fonts()) renderer_->set_fonts(appearance_.faces());
     window_.set_dark_frame(appearance_.dark());
+    std::vector<std::string> extensions;
+    for (const auto& language : appearance_.settings().languages)
+        if (syntax::Grammar::known(language.name))
+            extensions.insert(extensions.end(), language.extensions.begin(),
+                              language.extensions.end());
+    symbols_.set_extensions(std::move(extensions));
     dirty_ = true;
 }
 
@@ -154,6 +161,7 @@ void App::handle(const platform::Event& event) {
     } else if (const auto* focus = std::get_if<platform::FocusChange>(&event.what)) {
         focused_ = focus->focused;
         disk_checked_ = {}; // 戻ってきたら、外での変更をすぐに確かめる
+        if (focused_) project_.refresh();
         dirty_ = true;
     } else if (std::holds_alternative<platform::ThemeChange>(event.what)) {
         appearance_.set_system_dark(window_.dark_mode());

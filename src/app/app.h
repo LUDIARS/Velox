@@ -6,6 +6,7 @@
 #include "find.h"
 #include "options.h"
 #include "project.h"
+#include "symbols.h"
 #include "velox/base/jobs.h"
 #include "velox/platform/window.h"
 #include "velox/render/renderer.h"
@@ -80,6 +81,19 @@ private:
     void disk_changed(const std::shared_ptr<session::FileSession>& file,
                       session::FileSession::Disk disk);
 
+    // navigate.cpp
+    void go_to_definition();
+    void find_references();
+    void open_symbol_palette();
+    void open_outline_palette();
+    void open_overview();
+    /// path は根からの相対。line は 0 始まり、column は行の始まりからのバイト数。
+    void jump(const std::string& path, std::size_t line, std::size_t column);
+    void show_places(std::string placeholder, std::vector<analysis::Place> places);
+    /// 移動する前の場所を覚え、あとで戻れるようにする。
+    void remember_place();
+    void travel(bool forward);
+
     // commands.cpp
     void open_command_palette();
     void open_encoding_palette();
@@ -135,6 +149,8 @@ private:
     Colors colors_{services_};
     Find find_{services_};
     Project project_{services_};
+    Symbols symbols_{services_};
+    History history_;
     std::string include_;                           // プロジェクト全体の検索の対象
     bool find_project_ = false;                     // 検索の帯がプロジェクト全体用
     std::optional<search::Pattern> result_pattern_; // 結果の一覧で強調する式

@@ -31,7 +31,7 @@ jobs:
       - name: ビルドの道具
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang-19 libc++-19-dev libc++abi-19-dev libclang-rt-19-dev
+          sudo apt-get install -y ninja-build clang-20 libc++-20-dev libc++abi-20-dev libclang-rt-20-dev libssl-dev
       - if: matrix.app == 'ON'
         name: 画面のための部品
         run: >

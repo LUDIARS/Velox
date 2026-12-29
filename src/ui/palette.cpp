@@ -1,51 +1,47 @@
 // Domain: ui
 #include "velox/ui/palette.h"
 
+#include "velox/base/fuzzy.h"
+#include "velox/base/unicode.h"
+
 #include <algorithm>
 #include <utility>
 
 namespace velox::ui {
 namespace {
 
-char lower(char c) noexcept { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
-bool same(char a, char b) noexcept { return lower(a) == lower(b); }
-bool boundary(std::string_view text, std::size_t at) noexcept {
-    if (at == 0) return true;
-    const char before = text[at - 1];
-    return before == ' ' || before == '/' || before == '\\' || before == '.' || before == '_' ||
-           before == '-' || (text[at] >= 'A' && text[at] <= 'Z' && before >= 'a' && before <= 'z');
+/// text の幅を 1 文字ずつ渡す。
+template <class Take>
+int each_width(std::string_view text, Take take) {
+    int total = 0;
+    while (!text.empty()) {
+        const auto one = base::decode_utf8(text);
+        total += base::cell_width(one.value);
+        text.remove_prefix(one.length);
+        take(total, text);
+    }
+    return total;
+}
+int width_of(std::string_view text) {
+    return each_width(text, [](int, std::string_view) {});
+}
+
+/// cells 桁に収まる末尾。名前は後ろの方が見分けやすいので、前を「…」に縮める。
+std::string fit(std::string_view text, int cells) {
+    const int over = width_of(text) - cells;
+    if (over <= 0) return std::string(text);
+    std::string_view rest;
+    bool cut = false;
+    each_width(text, [&](int passed, std::string_view after) {
+        if (!cut && passed > over) {
+            rest = after;
+            cut = true;
+        }
+    });
+    return "…" + std::string(rest);
 }
 
 } // namespace
-
-std::optional<int> match_score(std::string_view query, std::string_view candidate) {
-    if (query.empty()) return 0;
-    // そのままの並びで含むものを、とびとびに合うものより上に置く。
-    const auto whole = std::ranges::search(candidate, query, same);
-    if (!whole.empty()) {
-        const auto at = static_cast<std::size_t>(whole.begin() - candidate.begin());
-        return 10'000 + (boundary(candidate, at) ? 1000 : 0) -
-               static_cast<int>(std::min<std::size_t>(at, 500)) -
-               static_cast<int>(std::min<std::size_t>(candidate.size(), 400));
-    }
-    int score = 0;
-    std::size_t at = 0;
-    bool joined = false;
-    for (const char wanted : query) {
-        if (wanted == ' ') {
-            joined = false;
-            continue;
-        }
-        const std::size_t from = at;
-        while (at < candidate.size() && !same(candidate[at], wanted)) ++at;
-        if (at == candidate.size()) return std::nullopt;
-        if (joined && at == from) score += 8;
-        if (boundary(candidate, at)) score += 6;
-        joined = true;
-        ++at;
-    }
-    return score * 10 - static_cast<int>(std::min<std::size_t>(candidate.size(), 400)) / 4;
-}
 
 void Palette::open(Request request) {
     request_ = std::move(request);
@@ -67,13 +63,24 @@ void Palette::set_query(std::string query) {
     if (const auto changed = request_.changed) changed(query_);
 }
 
+void Palette::show(std::vector<Choice> choices) {
+    request_.choices = std::move(choices);
+    filter();
+}
+
 void Palette::filter() {
+    if (request_.filtered) {
+        shown_.clear();
+        for (std::size_t i = 0; i < request_.choices.size(); ++i) shown_.push_back(i);
+        selected_ = first_ = 0;
+        return;
+    }
     std::vector<std::pair<int, std::size_t>> scored;
     for (std::size_t i = 0; i < request_.choices.size(); ++i) {
         const auto& choice = request_.choices[i];
-        const auto by_title = match_score(query_, choice.title);
+        const auto by_title = base::match_score(query_, choice.title);
         const auto by_keyword =
-            choice.keyword.empty() ? std::nullopt : match_score(query_, choice.keyword);
+            choice.keyword.empty() ? std::nullopt : base::match_score(query_, choice.keyword);
         if (by_title || by_keyword)
             scored.emplace_back(
                 std::max(by_title.value_or(-1'000'000), by_keyword.value_or(-1'000'000)), i);
@@ -86,7 +93,7 @@ void Palette::filter() {
 
 void Palette::accept(std::optional<std::size_t> row) {
     const auto choice = row && *row < shown_.size() ? std::optional(shown_[*row]) : std::nullopt;
-    if (!request_.choices.empty() && !choice) return;
+    if ((request_.filtered || !request_.choices.empty()) && !choice) return;
     const auto done = std::move(request_.done);
     const std::string query = std::move(query_);
     close();
@@ -157,9 +164,12 @@ void Palette::declare(tela::Document& document, const Extent& extent, std::strin
     for (std::size_t i = 0; i < rows; ++i) {
         const std::size_t index = first_ + i;
         const auto& choice = request_.choices[shown_[index]];
+        const int cells = static_cast<int>(width / extent.cell) - 4; // 左右と間の空き
+        const std::string detail = fit(choice.detail, std::max(cells - 16, 0));
+        const std::string title = fit(choice.title, std::max(cells - width_of(detail), 0));
         document.list_item(
-            "palette.row." + std::to_string(i), " " + choice.title, choice.detail + " ",
-            index == selected_, [this, index] { accept(index); },
+            "palette.row." + std::to_string(i), " " + title, detail + " ", index == selected_,
+            [this, index] { accept(index); },
             place(x, y + field + 2 * pad + static_cast<float>(i) * row, width, row,
                   (row - extent.line) / 2));
     }

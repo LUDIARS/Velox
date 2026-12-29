@@ -3,6 +3,7 @@
 
 #include "velox/base/wide.h"
 #include "velox/project/ignore.h"
+#include "velox/text/encoding.h"
 #include "velox/text/mapped_file.h"
 
 #include <algorithm>
@@ -101,6 +102,18 @@ FileList list_files(const std::filesystem::path& root, base::JobPool& pool,
     std::ranges::sort(out.paths);
     if (out.truncated) out.paths.resize(limit);
     return out;
+}
+
+std::optional<std::string> read_text(const std::filesystem::path& path, std::size_t limit) {
+    auto bytes = text::read_file(path, limit);
+    if (!bytes) return std::nullopt;
+    const auto encoding = text::detect_encoding(*bytes);
+    if (encoding == text::Encoding::Utf16Le || encoding == text::Encoding::Utf16Be)
+        return text::decode(*bytes, encoding);
+    if (std::string_view(*bytes).substr(0, 8192).contains('\0')) return std::nullopt;
+    if (!text::is_utf8(encoding)) return text::decode(*bytes, encoding);
+    if (encoding == text::Encoding::Utf8Bom) bytes->erase(0, 3);
+    return std::move(*bytes);
 }
 
 } // namespace velox::project

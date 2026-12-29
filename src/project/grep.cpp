@@ -108,19 +108,9 @@ GrepSummary grep(const FileList& files, const search::Pattern& pattern, const Gr
                 if (const auto edited = unsaved.find(path); edited != unsaved.end()) {
                     buffer = edited->second.str();
                 } else {
-                    auto read =
-                        text::read_file(files.root / base::path_from_utf8(path), kMaxFileSize);
+                    auto read = read_text(files.root / base::path_from_utf8(path), kMaxFileSize);
                     if (!read) continue;
                     buffer = std::move(*read);
-                    const auto encoding = text::detect_encoding(buffer);
-                    const bool wide =
-                        encoding == text::Encoding::Utf16Le || encoding == text::Encoding::Utf16Be;
-                    // NUL を含むものは文字のファイルではない。
-                    if (!wide && std::string_view(buffer).substr(0, 8192).contains('\0')) continue;
-                    if (!text::is_utf8(encoding))
-                        buffer = text::decode(buffer, encoding);
-                    else if (encoding == text::Encoding::Utf8Bom)
-                        buffer.erase(0, 3);
                 }
                 searched.fetch_add(1, std::memory_order_relaxed);
                 auto hits = search_text(buffer, pattern, options.limit);
