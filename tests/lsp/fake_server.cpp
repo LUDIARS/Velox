@@ -87,6 +87,7 @@ bool answer(const Json& message, std::map<std::string, std::string>& texts, bool
 
 } // namespace
 
+// NOLINTNEXTLINE(cpp-rules-C3.2): テストが起動する、相手役のプログラム (§C3.2)
 int main(int count, char** arguments) {
 #ifdef _WIN32
     ::_setmode(::_fileno(stdin), _O_BINARY);
