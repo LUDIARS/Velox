@@ -98,7 +98,7 @@ private:
     explicit FileSession(const Services& services) : services_(services) {}
     [[nodiscard]] std::expected<void, text::FileError> load();
     void decode_rest(const std::shared_ptr<text::Storage>& source);
-    void count_lines();
+    void count_lines(const std::shared_ptr<text::Storage>& storage);
     void copy_from_disk(const std::shared_ptr<text::Storage>& mapped);
 
     Services services_;

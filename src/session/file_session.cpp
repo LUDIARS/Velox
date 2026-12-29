@@ -122,10 +122,15 @@ std::expected<void, text::FileError> FileSession::load() {
         document_ = editor::Document(std::move(text));
     else
         document_.reset(std::move(text));
-    if (complete_)
-        count_lines();
-    else
-        decode_rest(storage);
+    // 全体を読む仕事は、どのコアも使う。最初の画面を描く邪魔をしないよう、描いた後に受信箱から始める。
+    services_.mailbox.post([self = self_, generation = generation_, storage] {
+        const auto session = self.lock();
+        if (!session || session->generation_ != generation) return;
+        if (session->complete_)
+            session->count_lines(storage);
+        else
+            session->decode_rest(storage);
+    });
     // 書き換えられた時刻を読むのは、画面に出した後でよい。
     services_.pool.submit(base::Priority::Normal, [path = path_, mailbox = &services_.mailbox,
                                                    self = self_, generation = generation_] {
@@ -138,9 +143,8 @@ std::expected<void, text::FileError> FileSession::load() {
     return {};
 }
 
-void FileSession::count_lines() {
-    services_.pool.submit(base::Priority::High, [storage = document_.text().storage(),
-                                                 cancel = loading_, services = services_,
+void FileSession::count_lines(const std::shared_ptr<text::Storage>& storage) {
+    services_.pool.submit(base::Priority::High, [storage, cancel = loading_, services = services_,
                                                  self = self_, generation = generation_] {
         auto index = std::make_shared<text::LineIndex>(storage->count_lines(services.pool, cancel));
         const auto done = base::Clock::now();
