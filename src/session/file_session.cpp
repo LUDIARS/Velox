@@ -120,7 +120,7 @@ std::expected<void, text::FileError> FileSession::load() {
 
 void FileSession::count_lines() {
     services_.pool.submit(base::Priority::High, [storage = document_.text().storage(),
-                                                 cancel = loading_, &services = services_,
+                                                 cancel = loading_, services = services_,
                                                  self = self_, generation = generation_] {
         auto index = std::make_shared<text::LineIndex>(storage->count_lines(services.pool, cancel));
         const auto done = base::Clock::now();
@@ -139,12 +139,12 @@ void FileSession::count_lines() {
 
 void FileSession::copy_from_disk(const std::shared_ptr<text::Storage>& mapped) {
     // マップしたままだと、ほかのプログラムがこのファイルを縮めて保存できず、縮められた側も読めなくなる。
-    services_.pool.submit(base::Priority::Low, [mapped, cancel = loading_, &services = services_,
+    services_.pool.submit(base::Priority::Low, [mapped, cancel = loading_, services = services_,
                                                 self = self_, generation = generation_] {
         if (cancel.cancelled()) return;
         auto copy = std::make_shared<text::Storage>(mapped->copy_original(services.pool));
         copy->set_index(mapped->index());
-        services.mailbox.post([mapped, copy, &services, self, generation] {
+        services.mailbox.post([mapped, copy, services, self, generation] {
             const auto session = self.lock();
             if (!session || session->generation_ != generation) return;
             session->document_.rebase(copy);
@@ -155,7 +155,7 @@ void FileSession::copy_from_disk(const std::shared_ptr<text::Storage>& mapped) {
 
 void FileSession::decode_rest(const std::shared_ptr<text::Storage>& source) {
     services_.pool.submit(base::Priority::High, [source, encoding = encoding_, cancel = loading_,
-                                                 &services = services_, self = self_,
+                                                 services = services_, self = self_,
                                                  generation = generation_] {
         auto decoded = text::decode_parallel(source->original(), encoding, services.pool, cancel);
         if (!decoded) return;
@@ -184,7 +184,7 @@ void FileSession::set_line_ending(text::LineEnding ending) {
     services_.pool.submit(
         base::Priority::Normal,
         [text = document_.text(), version = document_.version(), wanted = std::string(line_break()),
-         &services = services_, self = self_] {
+         services = services_, self = self_] {
             const std::string before = text.str();
             std::string after = editor::with_line_breaks(before, wanted);
             if (after == before) return;
@@ -217,7 +217,7 @@ void FileSession::save(const std::filesystem::path& path, Saved done) {
     saving_ = true;
     services_.pool.submit(
         base::Priority::High, [path, text = document_.text(), encoding = encoding_,
-                               done = std::move(done), &services = services_, self = self_] {
+                               done = std::move(done), services = services_, self = self_] {
             auto result = session::save(path, text, encoding);
             services.mailbox.post([=] {
                 const auto session = self.lock();
@@ -247,7 +247,7 @@ std::expected<void, text::FileError> FileSession::reload() {
 void FileSession::check_disk(std::function<void(Disk)> report) {
     if (path_.empty() || checking_ || saving_ || !stamp_.exists) return;
     checking_ = true;
-    services_.pool.submit(base::Priority::Low, [path = path_, &services = services_, self = self_,
+    services_.pool.submit(base::Priority::Low, [path = path_, services = services_, self = self_,
                                                 generation = generation_, known = stamp_,
                                                 report = std::move(report)] {
         services.mailbox.post([stamp = stamp_of(path), self, generation, known, report] {
