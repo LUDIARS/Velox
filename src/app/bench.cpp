@@ -160,7 +160,7 @@ std::expected<void, std::string> bench_start(App& app, const std::filesystem::pa
     const auto at = [&](base::Time mark) { return age - base::elapsed_ms(mark, now); };
     double started = 0;
     for (const auto& mark : base::marks()) {
-        std::printf("phase name=%s at_ms=%.3f\n", mark.name.data(), at(mark.at));
+        std::printf("phase name=%s at_ms=%.3f\n", mark.name.c_str(), at(mark.at));
         if (mark.name == "first_present") started = at(mark.at);
     }
     const auto rest = [&](std::chrono::milliseconds time) {

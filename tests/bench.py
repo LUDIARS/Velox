@@ -39,7 +39,12 @@ with tempfile.TemporaryDirectory() as folder:
     big = pathlib.Path(folder) / "big.txt"
     big.write_bytes(b"0123456789abcdef 0123456789abcdef\n" * 3_000_000)
     for _ in range(3):
-        start = next(line for line in run(big, "--bench-start").splitlines() if line.startswith("start "))
+        lines = run(big, "--bench-start").splitlines()
+        # 最初の画面は、GPU の用意が済むのを待たずに出る。
+        phases = [line.split()[1].removeprefix("name=") for line in lines if line.startswith("phase ")]
+        if phases.index("first_present") > phases.index("gpu_ready"):
+            sys.exit(f"最初の画面が GPU の用意を待っています: {phases}")
+        start = next(line for line in lines if line.startswith("start "))
         print(start)
         values = dict(field.split("=") for field in start.split()[1:])
         if not 0 < float(values["first_present_ms"]) < 60_000 or float(values["idle_mb"]) <= 0:
