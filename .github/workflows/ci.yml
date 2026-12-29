@@ -40,7 +40,14 @@ jobs:
       # ランナーの既定 (アドレス空間の乱数化が強い) だと ThreadSanitizer が起動時に落ちる
       - if: matrix.preset == 'tsan'
         run: sudo sysctl vm.mmap_rnd_bits=28
-      - run: cmake --preset ${{ matrix.preset }} -DVELOX_BUILD_APP=${{ matrix.app }}
+      # 取り込む部品は 20 個ほどあり、取りに行くだけで 5 分以上かかることがあるので、取っておく。
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps/*-src
+            deps/*-subbuild
+          key: deps-${{ runner.os }}-${{ matrix.app }}-${{ hashFiles('cmake/VeloxDependencies.cmake') }}
+      - run: cmake --preset ${{ matrix.preset }} -DVELOX_BUILD_APP=${{ matrix.app }} "-DFETCHCONTENT_BASE_DIR=$PWD/deps"
       - run: cmake --build --preset ${{ matrix.preset }} --target velox_tests
       - run: ctest --preset ${{ matrix.preset }}
       - if: matrix.app == 'ON'
@@ -56,7 +63,7 @@ jobs:
           test -f $MODEL || curl -sSfL --retry 3 -o $MODEL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin
           echo "bd577a113a864445d4c299885e0cb97d4ba92b5f  $MODEL" | sha1sum -c
           BUILD=build/${{ matrix.preset }}
-          VELOX_WHISPER_MODEL=$MODEL VELOX_WHISPER_SAMPLE=$BUILD/_deps/whisper-src/samples/jfk.wav $BUILD/bin/velox_test_speech_recognizer
+          VELOX_WHISPER_MODEL=$MODEL VELOX_WHISPER_SAMPLE=deps/whisper-src/samples/jfk.wav $BUILD/bin/velox_test_speech_recognizer
       - name: 画面に描いて計測の道具を確かめる (ソフトウェア描画)
         if: matrix.app == 'ON'
         run: |
@@ -92,10 +99,18 @@ jobs:
           New-Item -ItemType Directory -Force C:\vcpkg-cache | Out-Null
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install vulkan-loader shaderc --triplet x64-windows-release --host-triplet x64-windows-release
           "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-release\bin" >> $env:GITHUB_PATH
+      - uses: actions/cache@v4
+        with:
+          path: |
+            deps/*-src
+            deps/*-subbuild
+          key: deps-${{ runner.os }}-ON-${{ hashFiles('cmake/VeloxDependencies.cmake') }}
       - name: Configure
         shell: pwsh
+        timeout-minutes: 20
         run: >
           cmake --preset windows
+          "-DFETCHCONTENT_BASE_DIR=$env:GITHUB_WORKSPACE/deps"
           "-DVulkan_INCLUDE_DIR=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-release/include"
           "-DVulkan_LIBRARY=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-release/lib/vulkan-1.lib"
           "-DVulkan_GLSLC_EXECUTABLE=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-release/tools/shaderc/glslc.exe"
