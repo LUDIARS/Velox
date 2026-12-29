@@ -185,6 +185,7 @@ std::expected<Window, WindowError> Window::create(std::string_view title, int wi
     // IME の変換中の文字は Velox が本文の中に描く。
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+    SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0"); // CPU で描いた画面は、そのまま出す
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         base::log_error(std::string("SDL: ") + SDL_GetError());
         return std::unexpected(WindowError::Unavailable);
@@ -260,6 +261,27 @@ bool Window::dark_mode() const noexcept { return SDL_GetSystemTheme() == SDL_SYS
 void Window::set_dark_frame(bool /*dark*/) {}
 void Window::set_modal_handler(std::function<void(std::vector<Event>&)> /*handler*/) {}
 void Window::show() { SDL_ShowWindow(impl_->window); }
+bool Window::show_pixels(std::span<const std::uint32_t> pixels, std::uint32_t width,
+                         std::uint32_t height) {
+    if (pixels.empty()) {
+        SDL_DestroyWindowSurface(impl_->window);
+        return true;
+    }
+    // Wayland では、CPU の画面を出したウィンドウを Vulkan に渡し直せない。
+    if (std::string_view(SDL_GetCurrentVideoDriver()) != "x11") return false;
+    SDL_Surface* const target = SDL_GetWindowSurface(impl_->window);
+    if (target == nullptr || target->w != static_cast<int>(width) ||
+        target->h != static_cast<int>(height))
+        return false;
+    const std::span out(static_cast<std::byte*>(target->pixels),
+                        static_cast<std::size_t>(target->pitch) * height);
+    if (!SDL_ConvertPixels(static_cast<int>(width), static_cast<int>(height),
+                           SDL_PIXELFORMAT_XRGB8888, pixels.data(), static_cast<int>(width * 4),
+                           target->format, out.data(), target->pitch))
+        return false;
+    return SDL_UpdateWindowSurface(impl_->window);
+}
+void Window::answer() { SDL_Delay(1); }
 void Window::raise() {
     SDL_RestoreWindow(impl_->window);
     SDL_RaiseWindow(impl_->window);

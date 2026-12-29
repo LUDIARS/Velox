@@ -41,13 +41,24 @@ void GlyphAtlas::clear() noexcept {
     shelf_x_ = shelf_y_ = shelf_height_ = 0;
 }
 
-void GlyphAtlas::set_faces(std::vector<std::shared_ptr<const FontFace>> faces) {
+void GlyphAtlas::keep_page(bool keep) {
+    if (keep) {
+        clear();
+        page_.assign(static_cast<std::size_t>(kSide) * kSide, 0);
+    } else {
+        page_ = {};
+    }
+}
+
+void GlyphAtlas::set_faces(std::vector<std::shared_ptr<const FontSource>> faces) {
     faces_ = std::move(faces);
     clear();
 }
 
 GlyphImage GlyphAtlas::draw(char32_t codepoint, float size) const {
-    for (const auto& face : faces_) {
+    for (const auto& source : faces_) {
+        const auto* const face = source->face_for(codepoint);
+        if (face == nullptr) continue;
         if (auto image = face->rasterize(codepoint, size)) return std::move(*image);
     }
     return missing_box(size);
@@ -72,6 +83,11 @@ bool GlyphAtlas::place(Key key, GlyphImage image) {
         slot.top = static_cast<std::int16_t>(image.top);
         shelf_x_ += width + 1;
         shelf_height_ = std::max(shelf_height_, height);
+        if (!page_.empty())
+            for (std::size_t row = 0; row < height; ++row)
+                std::ranges::copy(
+                    std::span(image.pixels).subspan(row * width, width),
+                    page_.begin() + static_cast<std::ptrdiff_t>((slot.v + row) * kSide + slot.u));
         uploads_.push_back({slot.u, slot.v, slot.width, slot.height, std::move(image.pixels)});
     }
     slots_[key] = slot;

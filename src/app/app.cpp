@@ -1,6 +1,7 @@
 // Domain: application
 #include "app.h"
 
+#include "velox/base/marks.h"
 #include "velox/base/wide.h"
 
 #include <algorithm>
@@ -31,6 +32,10 @@ render::Surface surface_of(platform::Window& window) {
     surface.window = native.window;
     surface.xid = native.xid;
     surface.size = [&window] { return window.pixel_size(); };
+    surface.show_pixels = [&window](std::span<const std::uint32_t> pixels, std::uint32_t width,
+                                    std::uint32_t height) {
+        return window.show_pixels(pixels, width, height);
+    };
     return surface;
 }
 
@@ -55,11 +60,15 @@ App::App(const Options& options, platform::Window window)
                [this](const std::string& reason) { show_notice(ui::Tone::Warning, reason); }}),
       validation_(options.validation),
       vsync_(options.vsync) {}
-App::~App() = default;
+App::~App() {
+    // GPU の用意がウィンドウに問い合わせていることがあるので、答えながら終わりを待つ。
+    while (renderer_ && renderer_->stage() == render::Renderer::Stage::Starting) window_.answer();
+}
 
 std::expected<std::unique_ptr<App>, std::string> App::create(const Options& options) {
     auto window = platform::Window::create("Velox", options.width, options.height);
     if (!window) return std::unexpected(std::string(platform::to_string(window.error())));
+    base::mark("window");
     std::unique_ptr<App> app(
         new App(options,
                 // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): 非公開のコンストラクター (§C2.2)
@@ -68,14 +77,23 @@ std::expected<std::unique_ptr<App>, std::string> App::create(const Options& opti
     app->appearance_.set_scale(app->window_.scale());
     app->appearance_.set_system_dark(app->window_.dark_mode());
     app->set_up_menu();
-    auto renderer =
-        render::Renderer::create(surface_of(app->window_), app->pool_,
-                                 {.vsync = options.vsync, .validation = options.validation});
+    base::mark("settings");
+    const auto settled = [raw = app.get()] {
+        raw->mailbox_.post([raw] {
+            if (raw->renderer_->stage() == render::Renderer::Stage::Failed)
+                raw->show_notice(ui::Tone::Warning,
+                                 "Vulkan を使えないので、CPU で描いています。動きが遅くなります");
+        });
+    };
+    auto renderer = render::Renderer::create(
+        surface_of(app->window_), app->pool_,
+        {.vsync = options.vsync, .validation = options.validation, .settled = settled});
     if (!renderer) return std::unexpected(std::string(render::to_string(renderer.error())));
     app->renderer_.emplace(std::move(*renderer));
     app->apply_settings();
+    base::mark("fonts");
     app->project_.listed = [raw = app.get()] { raw->symbols_.update(raw->project_.files()); };
-    if (app->appearance_.faces().empty())
+    if (app->appearance_.fonts().empty())
         return std::unexpected(std::string("使えるフォントが見つかりません"));
     app->window_.set_modal_handler([raw = app.get()](std::vector<platform::Event>& events) {
         for (const auto& event : events) raw->handle(event);
@@ -95,7 +113,7 @@ std::expected<std::unique_ptr<App>, std::string> App::create(const Options& opti
 }
 
 void App::apply_settings() {
-    if (appearance_.load_fonts()) renderer_->set_fonts(appearance_.faces());
+    if (appearance_.load_fonts()) renderer_->set_fonts(appearance_.fonts());
     window_.set_dark_frame(appearance_.dark());
     std::vector<std::string> extensions;
     for (const auto& language : appearance_.settings().languages)
@@ -241,6 +259,19 @@ void App::step(bool wait) {
     update_completion(after);
     servers_.follow(after, project_.root(), files_[active_], appearance_.language(file()));
     preview_.update(after);
+}
+
+std::expected<void, std::string> App::wait_for_gpu() {
+    using Stage = render::Renderer::Stage;
+    while (renderer_->stage() != Stage::Gpu) {
+        if (renderer_->stage() == Stage::Failed)
+            return std::unexpected(std::string("Vulkan を使えません"));
+        if (renderer_->stage() == Stage::Cpu)
+            if (const auto drawn = draw(); !drawn) return std::unexpected(drawn.error());
+        step(false);
+        window_.answer();
+    }
+    return {};
 }
 
 std::expected<void, std::string> App::run() {

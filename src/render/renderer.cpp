@@ -1,8 +1,11 @@
 // Domain: rendering
 #include "velox/render/renderer.h"
 
+#include "canvas.h"
 #include "glyph_atlas.h"
+#include "instance.h"
 #include "velox/base/log.h"
+#include "velox/base/marks.h"
 
 #include <pictor/surface/vulkan_context.h>
 
@@ -11,11 +14,13 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstring>
 #include <span>
 #include <string>
+#include <thread>
 #include <utility>
 
 namespace velox::render {
@@ -32,16 +37,6 @@ constexpr std::uint32_t kFragmentShader[] =
 #include "scene.frag.inc"
     ;
 
-/// shaders/scene.vert の Instance と同じ並び (std430)。
-struct Instance {
-    float x, y, width, height;
-    float u, v;
-    std::uint32_t color;
-    std::uint32_t kind;
-};
-static_assert(sizeof(Instance) == 32 && offsetof(Instance, u) == 16 &&
-              offsetof(Instance, color) == 24 && offsetof(Instance, kind) == 28);
-
 bool ok(VkResult result, std::string_view what) {
     if (result == VK_SUCCESS) return true;
     base::log_error("Vulkan: " + std::string(what) + " failed (" +
@@ -53,8 +48,12 @@ class SurfaceProvider final : public pictor::ISurfaceProvider {
 public:
     SurfaceProvider(Surface surface, bool vsync) : surface_(std::move(surface)), vsync_(vsync) {}
 
-    [[nodiscard]] std::pair<std::uint32_t, std::uint32_t> size() const { return surface_.size(); }
+    [[nodiscard]] std::pair<std::uint32_t, std::uint32_t> size() const { return size_; }
+    /// ウィンドウの大きさを読む。ウィンドウを持つスレッドから呼ぶ。
+    std::pair<std::uint32_t, std::uint32_t> measure() { return size_ = surface_.size(); }
+    [[nodiscard]] Surface& surface() noexcept { return surface_; }
     [[nodiscard]] pictor::NativeWindowHandle get_native_handle() const override {
+        note("vk_instance");
         pictor::NativeWindowHandle handle;
         switch (surface_.type) {
             case Surface::Type::Win32:
@@ -73,12 +72,13 @@ public:
         return handle;
     }
     [[nodiscard]] pictor::SwapchainConfig get_swapchain_config() const override {
-        const auto [width, height] = surface_.size();
-        return {width, height, vsync_, 3};
+        note("vk_device");
+        return {size_.first, size_.second, vsync_, 3};
     }
     std::uint32_t get_required_instance_extensions(const char** out,
                                                    std::uint32_t count) const override {
         if (count < 2) return 0;
+        steps_ = 1; // ここからインスタンスを作り始める
         out[0] = VK_KHR_SURFACE_EXTENSION_NAME;
         switch (surface_.type) {
             case Surface::Type::Win32: out[1] = "VK_KHR_win32_surface"; break;
@@ -89,8 +89,18 @@ public:
     }
 
 private:
+    /// Pictor が聞きに来る順から、用意がどこまで進んだかを残す。
+    void note(std::string_view name) const {
+        const int step = name == "vk_instance" ? 1 : 2;
+        if (steps_ != step) return;
+        base::mark(name);
+        ++steps_;
+    }
+
     Surface surface_;
+    std::pair<std::uint32_t, std::uint32_t> size_;
     bool vsync_;
+    mutable int steps_ = 0;
 };
 
 /// CPU から書ける GPU のバッファ。足りなくなったら作り直す。
@@ -120,13 +130,25 @@ std::string_view to_string(RenderError error) noexcept {
 }
 
 struct Renderer::Impl {
-    Impl(Surface surface, base::JobPool& pool, const Config& config)
-        : provider(std::move(surface), config.vsync), atlas(pool) {}
-    ~Impl() { destroy(); }
+    Impl(Surface surface, base::JobPool& pool, Config config)
+        : config(std::move(config)),
+          provider(std::move(surface), this->config.vsync),
+          jobs(pool),
+          atlas(pool) {}
+    ~Impl() {
+        if (starter.joinable()) starter.join();
+        destroy();
+    }
     Impl(const Impl&) = delete;
     Impl& operator=(const Impl&) = delete;
 
+    Config config;
     SurfaceProvider provider;
+    base::JobPool& jobs;
+    Canvas canvas;
+    std::atomic<Stage> stage = Stage::Cpu; // Starting の間は、GPU の物に starter だけが触る
+    bool on_gpu = false;                   // 描く側が GPU に替わったか
+    std::thread starter;
     pictor::VulkanContext context;
     GlyphAtlas atlas;
     VkDevice device = VK_NULL_HANDLE;
@@ -143,7 +165,15 @@ struct Renderer::Impl {
     std::vector<Instance> instances;
     bool size_changed = false;
 
-    [[nodiscard]] bool init(const Config& config);
+    [[nodiscard]] bool init();
+    void start();
+    /// GPU の用意ができていれば、描く側を替える。
+    void take_gpu();
+    void fall_back();
+    [[nodiscard]] std::expected<FrameReport, RenderError> draw_cpu(const scene::Scene& scene,
+                                                                   std::uint32_t width,
+                                                                   std::uint32_t height);
+    [[nodiscard]] std::expected<FrameReport, RenderError> draw_gpu(const scene::Scene& scene);
     [[nodiscard]] bool init_descriptors();
     [[nodiscard]] bool init_image();
     [[nodiscard]] bool init_pipeline();
@@ -161,11 +191,45 @@ struct Renderer::Impl {
     [[nodiscard]] bool copy_glyphs(VkCommandBuffer commands, Flight& flight);
 };
 
-bool Renderer::Impl::init(const Config& config) {
+void Renderer::Impl::start() {
+    if (starter.joinable()) starter.join();
+    stage.store(Stage::Starting, std::memory_order_release);
+    starter = std::thread([this] {
+        const bool ready = init();
+        base::mark(ready ? "gpu_ready" : "gpu_failed");
+        // しまってある間は作れないので、次に描くときにやり直す。
+        const bool hidden = !ready && provider.surface().size().first == 0;
+        stage.store(ready    ? Stage::Gpu
+                    : hidden ? Stage::Cpu
+                             : Stage::Failed,
+                    std::memory_order_release);
+        if (config.settled) config.settled();
+    });
+}
+
+void Renderer::Impl::take_gpu() {
+    if (on_gpu || stage.load(std::memory_order_acquire) != Stage::Gpu) return;
+    on_gpu = true;
+    atlas.keep_page(false);
+    canvas = {};
+    if (const auto& show = provider.surface().show_pixels) show({}, 0, 0);
+    const auto extent = context.swapchain_extent();
+    size_changed = std::pair{extent.width, extent.height} != provider.measure();
+}
+
+void Renderer::Impl::fall_back() {
+    destroy();
+    on_gpu = false;
+    stage.store(Stage::Failed, std::memory_order_release);
+    atlas.keep_page(true);
+}
+
+bool Renderer::Impl::init() {
     pictor::VulkanContextConfig context_config;
     context_config.app_name = "Velox";
     context_config.validation = config.validation;
     if (!context.initialize(&provider, context_config)) return false;
+    base::mark("vk_swapchain");
     device = context.device();
     return init_image() && init_descriptors() && init_pipeline();
 }
@@ -185,6 +249,9 @@ void Renderer::Impl::destroy() noexcept {
     vkDestroyImageView(device, image_view, nullptr);
     vkDestroyImage(device, image, nullptr);
     vkFreeMemory(device, image_memory, nullptr);
+    flights.clear();
+    image_ready = false;
+    context.shutdown();
     device = VK_NULL_HANDLE;
 }
 
@@ -563,11 +630,21 @@ Renderer& Renderer::operator=(Renderer&&) noexcept = default;
 std::expected<Renderer, RenderError> Renderer::create(Surface surface, base::JobPool& pool,
                                                       const Config& config) {
     auto impl = std::make_unique<Impl>(std::move(surface), pool, config);
-    if (!impl->init(config)) return std::unexpected(RenderError::VulkanUnavailable);
+    impl->provider.measure();
+    if (impl->provider.surface().show_pixels) {
+        impl->atlas.keep_page(true);
+    } else {
+        if (!impl->init()) return std::unexpected(RenderError::VulkanUnavailable);
+        impl->stage = Stage::Gpu;
+        impl->on_gpu = true;
+    }
     return Renderer(std::move(impl));
 }
 
-void Renderer::set_fonts(std::vector<std::shared_ptr<const FontFace>> faces) {
+Renderer::Stage Renderer::stage() const noexcept {
+    return impl_->stage.load(std::memory_order_acquire);
+}
+void Renderer::set_fonts(std::vector<std::shared_ptr<const FontSource>> faces) {
     impl_->atlas.set_faces(std::move(faces));
 }
 void Renderer::resized() noexcept { impl_->size_changed = true; }
@@ -575,14 +652,56 @@ void Renderer::resized() noexcept { impl_->size_changed = true; }
 std::expected<FrameReport, RenderError> Renderer::draw(const scene::Scene& scene) {
     ZoneScopedN("draw");
     auto& impl = *impl_;
-    auto& context = impl.context;
+    // 用意をしている間は、大きさも裏のスレッドが読む。
+    const auto [width, height] =
+        impl.stage == Stage::Starting ? impl.provider.surface().size() : impl.provider.measure();
+    if (width == 0 || height == 0) return FrameReport{}; // 最小化している
+    impl.take_gpu();
+    if (impl.on_gpu) {
+        auto report = impl.draw_gpu(scene);
+        if (report || !impl.provider.surface().show_pixels) return report;
+        base::log_error("Vulkan が止まったので、CPU で描きます");
+        impl.fall_back();
+        if (impl.config.settled) impl.config.settled();
+    }
+    return impl.draw_cpu(scene, width, height);
+}
+
+std::expected<FrameReport, RenderError> Renderer::Impl::draw_cpu(const scene::Scene& scene,
+                                                                 std::uint32_t width,
+                                                                 std::uint32_t height) {
     FrameReport report;
-    const auto [width, height] = impl.provider.size();
-    if (width == 0 || height == 0) return report; // 最小化している
-    if (std::exchange(impl.size_changed, false)) static_cast<void>(context.recreate_swapchain());
+    const auto begin = base::Clock::now();
+    report.glyphs = build(scene);
+    const auto built = base::Clock::now();
+    report.glyph_ms = base::elapsed_ms(begin, built);
+    canvas.draw(instances, atlas.page(), GlyphAtlas::kSide, scene.background(), width, height,
+                jobs);
+    const auto painted = base::Clock::now();
+    report.submit_ms = base::elapsed_ms(built, painted);
+    report.presented = provider.surface().show_pixels(canvas.pixels(), width, height);
+    report.end = base::Clock::now();
+    report.present_ms = base::elapsed_ms(painted, report.end);
+    report.width = width;
+    report.height = height;
+    const Stage now = stage.load(std::memory_order_acquire);
+    if (now == Stage::Failed) static_cast<void>(atlas.take_uploads()); // 写す先はもう無い
+    if (now == Stage::Cpu) start();
+    if (report.presented) return report;
+    // CPU の画面を出せない環境では、GPU を待つしかない。
+    if (starter.joinable()) starter.join();
+    provider.surface().show_pixels = nullptr;
+    take_gpu();
+    if (!on_gpu) return std::unexpected(RenderError::VulkanUnavailable);
+    return draw_gpu(scene);
+}
+
+std::expected<FrameReport, RenderError> Renderer::Impl::draw_gpu(const scene::Scene& scene) {
+    FrameReport report;
+    if (std::exchange(size_changed, false)) static_cast<void>(context.recreate_swapchain());
 
     const auto begin = base::Clock::now();
-    report.glyphs = impl.build(scene);
+    report.glyphs = build(scene);
     const auto built = base::Clock::now();
     report.glyph_ms = base::elapsed_ms(begin, built);
 
@@ -601,9 +720,9 @@ std::expected<FrameReport, RenderError> Renderer::draw(const scene::Scene& scene
     report.images = static_cast<std::uint32_t>(context.command_buffers().size());
 
     // 取得のときにこの番のフェンスを待っているので、この番のバッファは書き換えてよい。
-    auto& flight = impl.flights[context.current_frame()];
+    auto& flight = flights[context.current_frame()];
     const VkCommandBuffer commands = context.command_buffers()[acquired.image_index];
-    if (!impl.record(commands, acquired.image_index, flight, scene.background()))
+    if (!record(commands, acquired.image_index, flight, scene.background()))
         return std::unexpected(RenderError::OutOfMemory);
     const VkSemaphore wait = context.image_available_semaphore();
     const VkSemaphore signal = context.render_finished_semaphore();
@@ -634,7 +753,7 @@ std::expected<FrameReport, RenderError> Renderer::draw(const scene::Scene& scene
     }
     report.presented =
         presented.status == pictor::FrameStatus::Ready && !presented.swapchain_recreated;
-    if (acquired.recreate_requested || presented.recreate_requested) impl.size_changed = true;
+    if (acquired.recreate_requested || presented.recreate_requested) size_changed = true;
     return report;
 }
 

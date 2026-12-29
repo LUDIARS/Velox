@@ -40,9 +40,10 @@ public:
 
     /// 設定のフォントを探して読む。前と同じなら false。
     bool load_fonts();
-    [[nodiscard]] const std::vector<std::shared_ptr<const render::FontFace>>& faces()
+    /// 前から順に使うフォント。最初のものは読めている。使えるものが無ければ空。
+    [[nodiscard]] const std::vector<std::shared_ptr<const render::FontSource>>& fonts()
         const noexcept {
-        return faces_;
+        return fonts_;
     }
 
     [[nodiscard]] view::Style style(const session::FileSession& file) const;
@@ -55,9 +56,8 @@ private:
     std::filesystem::path file_;
     session::Stamp stamp_;
     settings::Settings settings_;
-    std::map<std::filesystem::path, std::shared_ptr<const render::FontFace>> loaded_;
-    std::vector<std::filesystem::path> font_files_;
-    std::vector<std::shared_ptr<const render::FontFace>> faces_;
+    std::map<std::string, std::shared_ptr<const render::FontSource>> known_;
+    std::vector<std::shared_ptr<const render::FontSource>> fonts_;
     view::Metrics metrics_;
     ui::FontShape shape_;
     float scale_ = 1;

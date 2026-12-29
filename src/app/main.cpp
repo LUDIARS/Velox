@@ -2,6 +2,7 @@
 #include "app.h"
 #include "bench.h"
 #include "options.h"
+#include "velox/base/marks.h"
 #include "velox/platform/instance.h"
 #include "velox/platform/window.h"
 
@@ -18,6 +19,7 @@ namespace {
 
 int start(const std::vector<std::filesystem::path>& arguments) {
     using namespace velox;
+    base::mark("main");
     const auto options = app::parse_options(arguments);
     if (!options) {
         platform::show_failure(options.error());

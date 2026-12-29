@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -65,6 +66,12 @@ public:
     void set_modal_handler(std::function<void(std::vector<Event>&)> handler);
 
     void show();
+    /// 上の行から 0xFFRRGGBB の画素を、ウィンドウの全体に出す。空なら、そのための資源を返す。
+    /// 出せない環境では false。
+    bool show_pixels(std::span<const std::uint32_t> pixels, std::uint32_t width,
+                     std::uint32_t height);
+    /// ほかのスレッドからウィンドウへの呼び出しに答えながら、少し待つ。
+    void answer();
     /// 手前に出す。しまってあれば元に戻す。
     void raise();
     void set_title(std::string_view title);
