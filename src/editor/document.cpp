@@ -35,6 +35,16 @@ void Document::adopt(text::Text text, const Change& change) {
     text_ = std::move(text);
     last_change_ = change;
     ++version_;
+    recent_[version_ % recent_.size()] = change;
+}
+
+std::optional<Change> Document::changes_since(std::uint64_t version) const noexcept {
+    if (version == 0 || version >= version_ || version_ - version > recent_.size())
+        return std::nullopt;
+    Change change = recent_[(version + 1) % recent_.size()];
+    for (std::uint64_t next = version + 2; next <= version_; ++next)
+        change = merge(change, recent_[next % recent_.size()]);
+    return change;
 }
 
 void Document::edit(std::size_t begin, std::size_t end, std::string_view replacement,

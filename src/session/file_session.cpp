@@ -56,7 +56,27 @@ std::expected<std::shared_ptr<FileSession>, text::FileError> FileSession::open(
     return session;
 }
 
+std::shared_ptr<FileSession> FileSession::scratch(const Services& services, std::string name) {
+    auto session = untitled(services, 0);
+    session->title_ = std::move(name);
+    session->line_ending_ = text::LineEnding::Lf;
+    return session;
+}
+
+void FileSession::start_output(std::string_view text) {
+    complete_ = false;
+    document_.reset(Text::from_string(text).with_counts());
+    document_.select(editor::Selection::caret(0));
+    viewport_.settle(document_.text(), 0);
+}
+
+void FileSession::append_output(std::string_view text) {
+    // 書き足した分は取り消しの対象にしない。
+    document_.reset(document_.text().insert(document_.text().size(), text));
+}
+
 std::string FileSession::name() const {
+    if (!title_.empty()) return title_;
     if (!path_.empty()) return base::path_to_utf8(path_.filename());
     return "無題" + (number_ > 1 ? " " + std::to_string(number_) : std::string());
 }

@@ -24,6 +24,18 @@ FetchContent_Declare(tracy GIT_REPOSITORY https://github.com/wolfpld/tracy.git
 FetchContent_Declare(tomlplusplus GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
   GIT_TAG 30172438cee64926dc41fdd9c11fb3ba5b2ba9de EXCLUDE_FROM_ALL SYSTEM)
 
+# 正規表現。RE2 (2023-03-01、abseil に依存しない最後の版) を既定にし、先読みなどは PCRE2 (10.50) で補う。
+FetchContent_Declare(re2 GIT_REPOSITORY https://github.com/google/re2.git
+  GIT_TAG 3a8436ac436124a57a4e22d5c8713a2d42b381d7 EXCLUDE_FROM_ALL SYSTEM)
+FetchContent_Declare(pcre2 GIT_REPOSITORY https://github.com/PCRE2Project/pcre2.git
+  GIT_TAG 0553d50c83f3862d5100518110f83ff7f7fe3e49 EXCLUDE_FROM_ALL SYSTEM)
+
+# 構文解析 (tree-sitter v0.27.3 と、C++ の文法 v0.23.4)。CMake の設定は使わず、C のソースだけを組み込む。
+FetchContent_Declare(treesitter GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter.git
+  GIT_TAG a1e07467b9bcfffe154936c496450ef0f7c0e80a SOURCE_SUBDIR lib EXCLUDE_FROM_ALL SYSTEM)
+FetchContent_Declare(treesitter_cpp GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-cpp.git
+  GIT_TAG f41e1a044c8a84ea9fa8577fdd2eab92ec96de02 SOURCE_SUBDIR src EXCLUDE_FROM_ALL SYSTEM)
+
 # ウィンドウと入力 (SDL 3.4.22)。Windows では使わない。
 FetchContent_Declare(sdl GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
   GIT_TAG 4efb4a0d95e8187a77f2574d197e6843e483c5bf GIT_SHALLOW OFF EXCLUDE_FROM_ALL SYSTEM)
@@ -39,7 +51,24 @@ set(LAPILLI_NATIVE_ONE_SHOT OFF CACHE BOOL "" FORCE)
 set(LAPILLI_NATIVE_NET OFF CACHE BOOL "" FORCE)
 set(LAPILLI_NATIVE_TESTS OFF CACHE BOOL "" FORCE)
 set(BUILD_TESTING OFF CACHE BOOL "取り込む部品のテストを登録しない" FORCE)
-FetchContent_MakeAvailable(lapilli tomlplusplus tracy tela)
+set(RE2_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(PCRE2_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(PCRE2_BUILD_PCRE2GREP OFF CACHE BOOL "" FORCE)
+set(PCRE2_SHOW_REPORT OFF CACHE BOOL "" FORCE)
+set(PCRE2_SUPPORT_JIT ON CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(lapilli tomlplusplus tracy tela re2 pcre2 treesitter treesitter_cpp)
+
+add_library(treesitter_cpp_static STATIC EXCLUDE_FROM_ALL
+  "${treesitter_SOURCE_DIR}/lib/src/lib.c"
+  "${treesitter_cpp_SOURCE_DIR}/src/parser.c" "${treesitter_cpp_SOURCE_DIR}/src/scanner.c")
+target_include_directories(treesitter_cpp_static SYSTEM PUBLIC "${treesitter_SOURCE_DIR}/lib/include"
+  PRIVATE "${treesitter_SOURCE_DIR}/lib/src")
+set_source_files_properties("${treesitter_cpp_SOURCE_DIR}/src/parser.c" "${treesitter_cpp_SOURCE_DIR}/src/scanner.c"
+  PROPERTIES INCLUDE_DIRECTORIES "${treesitter_cpp_SOURCE_DIR}/src")
+set_target_properties(treesitter_cpp_static PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+if(NOT MSVC)
+  target_compile_definitions(treesitter_cpp_static PRIVATE _POSIX_C_SOURCE=200112L _DEFAULT_SOURCE)
+endif()
 
 if(VELOX_BUILD_APP)
   find_package(Vulkan REQUIRED COMPONENTS glslc)

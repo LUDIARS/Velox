@@ -87,6 +87,28 @@ void App::execute(Command command) {
         case Command::MoveLineDown: edit([&] { editor::move_lines(document, true, style); }); break;
         case Command::Indent: edit([&] { editor::indent(document, style); }); break;
         case Command::Outdent: edit([&] { editor::outdent(document, style); }); break;
+        case Command::Find: open_find(false); break;
+        case Command::Replace: open_find(true); break;
+        case Command::FindNext: step_find(true); break;
+        case Command::FindPrevious: step_find(false); break;
+        case Command::FindCase:
+            change_query([](search::Query& query) { query.match_case = !query.match_case; });
+            break;
+        case Command::FindWord:
+            change_query([](search::Query& query) { query.whole_word = !query.whole_word; });
+            break;
+        case Command::FindRegex:
+            change_query([](search::Query& query) { query.regex = !query.regex; });
+            break;
+        case Command::SuggestPattern: open_pattern_palette(); break;
+        case Command::OpenFolder:
+            if (const auto folder = window_.ask_open_folder()) project_.open(*folder);
+            break;
+        case Command::QuickOpen: open_quick_open(); break;
+        case Command::FindInProject: open_project_find(); break;
+        case Command::OpenResult: open_result(); break;
+        case Command::NextResult: step_result(true); break;
+        case Command::PreviousResult: step_result(false); break;
         case Command::GoToLine: open_line_prompt(); break;
         case Command::Palette: open_command_palette(); break;
         case Command::OpenSettings: {
@@ -175,6 +197,90 @@ void App::open_line_ending_palette() {
     request.done = [this, kChoices](std::optional<std::size_t> choice, const std::string&) {
         if (choice)
             deferred_.emplace_back([this, command = kChoices[*choice]] { execute(command); });
+    };
+    palette_.open(std::move(request));
+    dirty_ = true;
+}
+
+void App::open_find(bool replacing) {
+    const auto& document = file().document();
+    const auto selection = document.selection();
+    // 1 行の中を選んでいれば、それを探す文字にする。
+    if (!selection.empty() && selection.end() - selection.begin() <= 1000) {
+        std::string text = document.text().slice(selection.begin(), selection.end());
+        if (!text.contains('\n'))
+            change_query([&](search::Query& query) {
+                query.text = std::move(text);
+                query.regex = false;
+            });
+    }
+    find_.open();
+    replacing_ = replacing;
+    find_project_ = false;
+    wanted_focus_ = ui::FindBar::kQuery;
+    dirty_ = true;
+}
+
+void App::change_query(const std::function<void(search::Query&)>& change) {
+    auto query = find_.query();
+    change(query);
+    find_.set_query(std::move(query));
+    dirty_ = true;
+}
+
+void App::step_find(bool forward) {
+    if (find_project_) {
+        run_project_find();
+        return;
+    }
+    if (!find_.is_open() || find_.query().text.empty()) {
+        open_find(replacing_);
+        if (find_.query().text.empty()) return;
+    }
+    find_.remember();
+    find_.refresh(files_[active_]);
+    find_.step(file(), forward);
+    cursor_.forget_column();
+    dirty_ = true;
+}
+
+void App::open_pattern_palette() {
+    struct Template {
+        const char* pattern;
+        const char* title;
+    };
+    static constexpr std::array kTemplates{
+        Template{R"(^[\w:<>&*,\s~]+?\b(\w+)\s*\([^;]*$)", "関数の定義 (C++)"},
+        Template{R"(\b(class|struct|enum|union)\s+\w+)", "型の定義"},
+        Template{R"(^\s*#\s*include\s*[<"][^>"]+[>"])", "インクルード"},
+        Template{R"(\b(TODO|FIXME|HACK|XXX)\b.*)", "TODO と FIXME"},
+        Template{R"("([^"\\]|\\.)*")", "文字列"},
+        Template{R"(//.*$)", "行のコメント"},
+        Template{R"(\b0[xX][0-9a-fA-F]+\b|\b\d+(\.\d+)?\b)", "数値"},
+        Template{R"(#[0-9a-fA-F]{6}\b)", "色の番号"},
+        Template{R"(https?://[^\s"'<>)]+)", "URL"},
+        Template{R"(\d{4}[-/]\d{1,2}[-/]\d{1,2})", "日付"},
+        Template{R"([ \t]+$)", "行末の空白"},
+        Template{R"([ぁ-んァ-ヶ一-龠々ー]+)", "日本語"},
+    };
+    ui::Palette::Request request{
+        .placeholder = "正規表現の候補", .choices = {}, .done = {}, .changed = {}};
+    std::vector<search::Query> queries;
+    for (const auto& query : find_.history()) {
+        request.choices.push_back({query.text, query.regex ? "履歴 (正規表現)" : "履歴", {}});
+        queries.push_back(query);
+    }
+    for (const auto& known : kTemplates) {
+        request.choices.push_back({known.title, known.pattern, known.pattern});
+        queries.push_back({.text = known.pattern, .regex = true});
+    }
+    request.done = [this, queries = std::move(queries)](std::optional<std::size_t> choice,
+                                                        const std::string&) {
+        if (!choice) return;
+        find_.set_query(queries[*choice]);
+        find_.open();
+        wanted_focus_ = ui::FindBar::kQuery;
+        dirty_ = true;
     };
     palette_.open(std::move(request));
     dirty_ = true;

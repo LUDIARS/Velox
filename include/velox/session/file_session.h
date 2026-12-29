@@ -20,7 +20,7 @@
 
 namespace velox::session {
 
-/// 裏の仕事の頼み先と、結果の届け先。どの FileSession よりも長く生きる。
+/// 裏の仕事の頼み先と、結果の届け先。どの FileSession よりも長く生き、pool は mailbox より先に止める。
 struct Services {
     base::JobPool& pool;
     base::Mailbox& mailbox;
@@ -43,6 +43,9 @@ public:
                                                                int number);
     [[nodiscard]] static std::expected<std::shared_ptr<FileSession>, text::FileError> open(
         const std::filesystem::path& path, const Services& services);
+    /// ファイルではなく、検索の結果などを見せるための本文。
+    [[nodiscard]] static std::shared_ptr<FileSession> scratch(const Services& services,
+                                                              std::string name);
     ~FileSession();
     FileSession(const FileSession&) = delete;
     FileSession& operator=(const FileSession&) = delete;
@@ -70,6 +73,12 @@ public:
         return document_.modified() || encoding_changed_;
     }
 
+    [[nodiscard]] bool is_scratch() const noexcept { return !title_.empty(); }
+    /// 中身を text だけにし、書き足しを始める。finish_output までは編集できない。
+    void start_output(std::string_view text);
+    void append_output(std::string_view text);
+    void finish_output() noexcept { complete_ = true; }
+
     void set_encoding(text::Encoding encoding) noexcept;
     /// 本文の改行をすべて ending にする。大きな本文では裏で直し、その間に編集されたらやめる。
     void set_line_ending(text::LineEnding ending);
@@ -96,6 +105,7 @@ private:
     std::weak_ptr<FileSession> self_;
     std::filesystem::path path_;
     int number_ = 0;
+    std::string title_; // scratch の名前
     editor::Document document_;
     layout::Viewport viewport_;
     text::Encoding encoding_ = text::Encoding::Utf8;

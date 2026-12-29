@@ -53,8 +53,8 @@ public:
     }
 
     std::filesystem::path folder;
-    base::JobPool pool{3};
     base::Mailbox mailbox;
+    base::JobPool pool{3};
     session::Services services{pool, mailbox};
 };
 

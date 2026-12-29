@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cstdint>
 #include <string>
 
@@ -21,12 +22,7 @@ FileError from_last_error(FileError fallback) noexcept {
     }
 }
 
-HANDLE as_handle(std::intptr_t value) noexcept {
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): Win32 のハンドルとの変換 (§C2.5)
-    return reinterpret_cast<HANDLE>(
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OS の API の境界 (§C2.5)
-        value);
-}
+HANDLE as_handle(std::intptr_t value) noexcept { return std::bit_cast<HANDLE>(value); }
 
 } // namespace
 
@@ -59,16 +55,44 @@ std::expected<MappedFile, FileError> MappedFile::open(const std::filesystem::pat
         mapped.data_ = static_cast<const char*>(at);
         mapped.size_ = static_cast<std::size_t>(size.QuadPart);
     }
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): Win32 のハンドルとの変換 (§C2.5)
-    mapped.file_ = reinterpret_cast<std::intptr_t>(
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OS の API の境界 (§C2.5)
-        file);
+    mapped.file_ = std::bit_cast<std::intptr_t>(file);
     return mapped;
 }
 
 MappedFile::~MappedFile() {
     if (data_ != nullptr) ::UnmapViewOfFile(data_);
     if (file_ != -1) ::CloseHandle(as_handle(file_));
+}
+
+std::expected<std::string, FileError> read_file(const std::filesystem::path& path,
+                                                std::size_t limit) {
+    HANDLE file = ::CreateFileW(path.c_str(), GENERIC_READ,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return std::unexpected(from_last_error(FileError::NotRegularFile));
+    LARGE_INTEGER size{};
+    const bool regular =
+        ::GetFileType(file) == FILE_TYPE_DISK && ::GetFileSizeEx(file, &size) != FALSE;
+    if (!regular || static_cast<std::uint64_t>(size.QuadPart) > limit) {
+        ::CloseHandle(file);
+        return std::unexpected(regular ? FileError::TooLarge : FileError::NotRegularFile);
+    }
+    std::string out;
+    out.resize_and_overwrite(
+        static_cast<std::size_t>(size.QuadPart), [&](char* at, std::size_t count) {
+            std::size_t done = 0;
+            while (done < count) {
+                constexpr std::size_t kMost = std::size_t{1} << 30;
+                const auto wanted = static_cast<DWORD>(std::min(kMost, count - done));
+                DWORD got = 0;
+                if (!::ReadFile(file, at + done, wanted, &got, nullptr) || got == 0) break;
+                done += got;
+            }
+            return done;
+        });
+    ::CloseHandle(file);
+    return out;
 }
 
 std::string_view MappedFile::read(std::size_t offset, std::size_t length,
@@ -104,10 +128,7 @@ std::expected<AtomicFile, FileError> AtomicFile::create(const std::filesystem::p
                                   FILE_ATTRIBUTE_NORMAL, nullptr);
     if (handle == INVALID_HANDLE_VALUE)
         return std::unexpected(from_last_error(FileError::WriteFailed));
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): Win32 のハンドルとの変換 (§C2.5)
-    file.handle_ = reinterpret_cast<std::intptr_t>(
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OS の API の境界 (§C2.5)
-        handle);
+    file.handle_ = std::bit_cast<std::intptr_t>(handle);
     return file;
 }
 

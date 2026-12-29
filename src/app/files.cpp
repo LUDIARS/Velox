@@ -47,6 +47,7 @@ bool App::open(const std::filesystem::path& path) {
                           !files_[0]->modified() && files_[0]->document().text().empty();
     if (replaces) files_.clear();
     add(std::move(*file));
+    project_.adopt(wanted);
     return true;
 }
 
@@ -61,6 +62,10 @@ void App::replace_active(const std::filesystem::path& path) {
 }
 
 void App::save_active(bool choose_path, std::function<void()> after) {
+    if (project_.is_results(file())) {
+        apply_results();
+        return;
+    }
     const auto saved = files_[active_];
     auto path = saved->path();
     if (choose_path || path.empty()) {

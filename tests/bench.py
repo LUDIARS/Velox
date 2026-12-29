@@ -31,6 +31,11 @@ with tempfile.TemporaryDirectory() as folder:
             for old, new in (("optimal=1", "optimal=0"), ("images=", "images=0 ignored="), ("run=1 ", "run=0 "), ("benchmark complete", "")):
                 check(log.replace(old, new, 1), False)
         print(f"{name}: 開く計測が最後まで動いた")
+    # 途中から描く量が大きく増えるファイルで、描くための場所の作り直しも通す。
+    dense = pathlib.Path(folder) / "dense.txt"
+    dense.write_bytes(b"a\n" * 3000 + (b"abcdefgh" * 25 + b"\n") * 3000)
+    if "benchmark complete" not in run(dense, "--bench-keys"):
+        sys.exit("描く量が増えるファイルで、計測が途中で終わりました")
     keys = run(path, "--bench-keys")
     if keys.count("keys case=") != 6 or "benchmark complete" not in keys:
         sys.exit(f"キー入力の計測が途中で終わりました\n{keys}")

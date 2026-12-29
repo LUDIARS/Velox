@@ -3,6 +3,7 @@
 #pragma once
 #include "velox/settings/keymap.h"
 #include "velox/settings/theme.h"
+#include "velox/syntax/lexer.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -20,6 +21,7 @@ struct Language {
     std::vector<std::string> extensions; // 点は付けない。小文字
     int tab_width = 4;
     bool insert_spaces = true;
+    syntax::LexerRules rules; // 色付けの決まり
 };
 
 struct Settings {

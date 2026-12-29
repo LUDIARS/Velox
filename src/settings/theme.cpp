@@ -15,6 +15,8 @@ constexpr Theme kLight{
     .active_number = {48, 54, 61},
     .selection = {179, 215, 255},
     .caret = {20, 24, 28},
+    .match = {255, 233, 153},
+    .current_match = {255, 179, 71},
     .ruler = {228, 231, 235},
     .scrollbar = {120, 128, 138, 110},
     .composition = {9, 105, 218},
@@ -25,6 +27,16 @@ constexpr Theme kLight{
     .good = {26, 127, 55},
     .warning = {154, 103, 0},
     .bad = {207, 34, 46},
+    .comment = {91, 107, 122},
+    .keyword = {130, 80, 223},
+    .type = {10, 108, 116},
+    .function = {5, 80, 174},
+    .string = {10, 110, 49},
+    .number = {168, 70, 10},
+    .constant = {149, 56, 0},
+    .preprocessor = {160, 49, 143},
+    .property = {122, 82, 0},
+    .name_space = {87, 96, 106},
 };
 constexpr Theme kDark{
     .background = {24, 27, 32},
@@ -34,6 +46,8 @@ constexpr Theme kDark{
     .active_number = {190, 197, 206},
     .selection = {44, 82, 130},
     .caret = {238, 241, 245},
+    .match = {92, 78, 28},
+    .current_match = {158, 98, 20},
     .ruler = {45, 50, 58},
     .scrollbar = {150, 158, 170, 90},
     .composition = {110, 170, 255},
@@ -44,6 +58,16 @@ constexpr Theme kDark{
     .good = {87, 171, 90},
     .warning = {218, 170, 63},
     .bad = {240, 98, 98},
+    .comment = {127, 139, 153},
+    .keyword = {199, 146, 234},
+    .type = {92, 207, 230},
+    .function = {130, 170, 255},
+    .string = {165, 214, 138},
+    .number = {247, 163, 107},
+    .constant = {255, 184, 112},
+    .preprocessor = {224, 123, 196},
+    .property = {217, 197, 139},
+    .name_space = {159, 176, 195},
 };
 constexpr std::array kEntries{
     ThemeEntryView{"background", &Theme::background},
@@ -53,6 +77,8 @@ constexpr std::array kEntries{
     ThemeEntryView{"active_number", &Theme::active_number},
     ThemeEntryView{"selection", &Theme::selection},
     ThemeEntryView{"caret", &Theme::caret},
+    ThemeEntryView{"match", &Theme::match},
+    ThemeEntryView{"current_match", &Theme::current_match},
     ThemeEntryView{"ruler", &Theme::ruler},
     ThemeEntryView{"scrollbar", &Theme::scrollbar},
     ThemeEntryView{"composition", &Theme::composition},
@@ -63,6 +89,16 @@ constexpr std::array kEntries{
     ThemeEntryView{"good", &Theme::good},
     ThemeEntryView{"warning", &Theme::warning},
     ThemeEntryView{"bad", &Theme::bad},
+    ThemeEntryView{"comment", &Theme::comment},
+    ThemeEntryView{"keyword", &Theme::keyword},
+    ThemeEntryView{"type", &Theme::type},
+    ThemeEntryView{"function", &Theme::function},
+    ThemeEntryView{"string", &Theme::string},
+    ThemeEntryView{"number", &Theme::number},
+    ThemeEntryView{"constant", &Theme::constant},
+    ThemeEntryView{"preprocessor", &Theme::preprocessor},
+    ThemeEntryView{"property", &Theme::property},
+    ThemeEntryView{"namespace", &Theme::name_space},
 };
 
 } // namespace
@@ -70,6 +106,24 @@ constexpr std::array kEntries{
 const Theme& light_theme() noexcept { return kLight; }
 const Theme& dark_theme() noexcept { return kDark; }
 std::span<const ThemeEntryView> theme_entries() noexcept { return kEntries; }
+
+scene::Color color_of(const Theme& theme, syntax::Role role) noexcept {
+    using enum syntax::Role;
+    switch (role) {
+        case Plain: return theme.foreground;
+        case Comment: return theme.comment;
+        case Keyword: return theme.keyword;
+        case Type: return theme.type;
+        case Function: return theme.function;
+        case String: return theme.string;
+        case Number: return theme.number;
+        case Constant: return theme.constant;
+        case Preprocessor: return theme.preprocessor;
+        case Property: return theme.property;
+        case Namespace: return theme.name_space;
+    }
+    return theme.foreground;
+}
 
 std::string_view to_string(ColorError /*error*/) noexcept {
     return "色は #RRGGBB か #RRGGBBAA で書きます";

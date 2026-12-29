@@ -2,7 +2,10 @@
 // アプリ全体。ウィンドウの出来事を操作に直し、変わったときだけ 1 フレーム描く。
 #pragma once
 #include "appearance.h"
+#include "colors.h"
+#include "find.h"
 #include "options.h"
+#include "project.h"
 #include "velox/base/jobs.h"
 #include "velox/platform/window.h"
 #include "velox/render/renderer.h"
@@ -10,6 +13,7 @@
 #include "velox/session/file_session.h"
 #include "velox/settings/command.h"
 #include "velox/ui/chrome.h"
+#include "velox/ui/find_bar.h"
 #include "velox/ui/palette.h"
 #include "velox/ui/panel.h"
 #include "velox/view/editor_view.h"
@@ -59,6 +63,9 @@ private:
     // frame.cpp
     [[nodiscard]] ui::Chrome chrome();
     void declare(const ui::Extent& extent, ui::Margins& margins);
+    /// 1 フレームに入力がいくつも届いたとき、前の入力で変わった部品を、次の入力の前に並べ直す。
+    /// 並べ直さないと、入力欄は古い値に文字を足し、閉じた欄や開いたばかりの欄にも合わない。
+    void refresh_panel();
     [[nodiscard]] std::string position_text();
 
     // files.cpp
@@ -79,11 +86,25 @@ private:
     void open_line_ending_palette();
     void open_line_prompt();
     void go_to(const std::string& query, bool finish);
+    void open_find(bool replacing);
+    void open_pattern_palette();
+    void open_project_find();
+    void run_project_find();
+    void open_quick_open();
+    void open_location(const project::Location& location);
+    void open_result();
+    void step_result(bool forward);
+    void apply_results();
+    void step_find(bool forward);
+    void change_query(const std::function<void(search::Query&)>& change);
+    [[nodiscard]] ui::FindBar find_bar();
     [[nodiscard]] editor::Style typing_style() const;
     void edited();
 
     // input.cpp
     void on_key(const platform::KeyPress& press);
+    /// 入力欄に焦点があるときのキー。使ったら true。
+    bool on_field_key(const platform::KeyPress& press);
     void on_text(const std::string& text);
     void on_composition(const platform::Composition& composition);
     void on_pointer(const platform::PointerButton& event);
@@ -111,6 +132,13 @@ private:
     view::EditorView view_;
     ui::Panel panel_;
     ui::Palette palette_;
+    Colors colors_{services_};
+    Find find_{services_};
+    Project project_{services_};
+    std::string include_;                           // プロジェクト全体の検索の対象
+    bool find_project_ = false;                     // 検索の帯がプロジェクト全体用
+    std::optional<search::Pattern> result_pattern_; // 結果の一覧で強調する式
+    std::string wanted_focus_;                      // 次の宣言のあとで焦点を当てる入力欄
     std::optional<ui::Notice> notice_;
     view::Preedit preedit_;
     std::vector<std::function<void()>> deferred_; // 部品の操作は、Tela の処理が終わってから行う
@@ -129,7 +157,9 @@ private:
     bool focused_ = true;
     bool checking_settings_ = false;
     bool dirty_ = true;
+    bool panel_stale_ = false; // 並べたあとに入力があったか
     bool quit_ = false;
+    bool replacing_ = false; // 検索の帯に、置換の欄も出す
     std::string failure_;
     bool validation_ = false;
     bool vsync_ = false;

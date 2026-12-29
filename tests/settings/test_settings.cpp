@@ -76,3 +76,30 @@ LAPILLI_TEST("読めない TOML では既定値を使い、行番号を伝える
     LAPILLI_CHECK(loaded.problems.front().starts_with("2 行目"));
     LAPILLI_CHECK(parse(default_file()).problems.empty());
 }
+
+LAPILLI_TEST("言語の色付けの決まりを足し、一部だけ替えられる") {
+    const auto loaded = parse(R"(
+[[language]]
+name = "Lua"
+extensions = ["lua"]
+line_comments = ["--"]
+block_comments = [["--[[", "]]"]]
+keywords = ["local", "end"]
+[[language]]
+name = "C++"
+types = ["vec3"]
+[[language]]
+name = "壊れた言語"
+block_comments = ["/*"]
+[theme.dark]
+keyword = "#010203"
+)");
+    LAPILLI_CHECK_EQ(loaded.problems.size(), std::size_t{1});
+    const auto& lua = loaded.settings.language_for("a.lua").rules;
+    LAPILLI_CHECK_EQ(lua.keywords.front(), std::string("end"));
+    LAPILLI_CHECK_EQ(lua.block_comments.front().second, std::string("]]"));
+    const auto& cpp = loaded.settings.language_for("a.cpp").rules;
+    LAPILLI_CHECK_EQ(cpp.types.size(), std::size_t{1});
+    LAPILLI_CHECK(cpp.preprocessor);
+    LAPILLI_CHECK((loaded.settings.dark.keyword == velox::scene::Color{1, 2, 3}));
+}

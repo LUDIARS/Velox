@@ -47,6 +47,9 @@ public:
     void focus(const std::string& id);
     void blur();
     [[nodiscard]] bool has_focus() const noexcept;
+    [[nodiscard]] const std::string& focused() const noexcept;
+    /// 焦点のある入力欄で選んでいる文字。
+    [[nodiscard]] std::string selected_text() const;
     /// 焦点のある入力欄の、カーソルのバイト位置。
     [[nodiscard]] std::size_t field_caret() const;
     /// 焦点のある入力欄のカーソルの場所 (物理ピクセル)。

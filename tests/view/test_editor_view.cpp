@@ -11,14 +11,15 @@ using editor::Selection;
 namespace {
 
 struct Fixture {
-    base::JobPool pool{1};
     base::Mailbox mailbox;
+    base::JobPool pool{1};
     std::shared_ptr<session::FileSession> file = session::FileSession::untitled({pool, mailbox}, 1);
     view::Style style{.theme = &settings::light_theme(),
                       .metrics = {.cell = 10, .line = 20, .baseline = 15, .size = 14, .scale = 1},
                       .rulers = {80}};
     view::EditorView view;
     scene::Scene scene;
+    view::Decoration decoration;
 
     explicit Fixture(std::string_view text) {
         file->document().edit(0, 0, text);
@@ -28,7 +29,7 @@ struct Fixture {
     void draw(const view::Preedit& preedit = {}) {
         scene.reset(1000, 400, {});
         view.arrange({0, 0, 1000, 400}, style, *file);
-        view.draw(scene, style, *file, preedit, true);
+        view.draw(scene, style, *file, preedit, decoration, true);
     }
     /// 本文の範囲にある文字を、置いた順に並べる。
     [[nodiscard]] std::u32string shown() const {
@@ -79,6 +80,20 @@ LAPILLI_TEST("変換中の文字は本文を変えずに、カーソルの位置
     LAPILLI_CHECK_EQ(lines, 2);
 }
 
+LAPILLI_TEST("検索の一致は、見えている段に分けて塗る") {
+    Fixture fixture("ab ab\nab");
+    fixture.file->document().select({3, 5});
+    fixture.decoration.marks = {{0, 2, false}, {3, 5, true}, {6, 8, false}};
+    fixture.draw();
+    const auto count = [&](scene::Color color) {
+        return std::ranges::count_if(fixture.scene.items(),
+                                     [&](const scene::Item& item) { return item.color == color; });
+    };
+    LAPILLI_CHECK_EQ(count(fixture.style.theme->match), 2);
+    LAPILLI_CHECK_EQ(count(fixture.style.theme->current_match), 1);
+    LAPILLI_CHECK_EQ(count(fixture.style.theme->selection), 0);
+}
+
 LAPILLI_TEST("行番号は、数え終わる前でも近くなら正しく、相対にもできる") {
     std::string text;
     for (int i = 0; i < 200; ++i) text += "x\n";
@@ -106,4 +121,25 @@ LAPILLI_TEST("スクロールバーのつまみは、動かした位置と本文
         const auto thumb = fixture.view.thumb(*fixture.file);
         LAPILLI_CHECK(std::abs(fixture.view.fraction_at(*fixture.file, thumb.y) - wanted) < 0.01);
     }
+}
+
+LAPILLI_TEST("役割の色で描き、変換中の文字を挟んでも後ろの色がずれない") {
+    Fixture fixture("int main");
+    fixture.decoration.colors = {{0, 3, syntax::Role::Type}, {4, 8, syntax::Role::Function}};
+    const auto color_at = [&](char32_t value) {
+        for (const auto& item : fixture.scene.items())
+            if (item.kind == scene::Item::Kind::Glyph && item.codepoint == value &&
+                item.rect.y >= fixture.view.text_area().y)
+                return item.color;
+        return scene::Color{};
+    };
+    const auto& theme = *fixture.style.theme;
+    fixture.draw();
+    LAPILLI_CHECK(color_at(U't') == theme.type);
+    LAPILLI_CHECK(color_at(U'm') == theme.function);
+    fixture.file->document().select(Selection::caret(1));
+    fixture.draw({.text = "漢", .caret = 3, .clauses = {}});
+    LAPILLI_CHECK(color_at(U'漢') == theme.foreground);
+    LAPILLI_CHECK(color_at(U't') == theme.type);
+    LAPILLI_CHECK(color_at(U'm') == theme.function);
 }
