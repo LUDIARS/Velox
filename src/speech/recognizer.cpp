@@ -17,7 +17,8 @@ namespace {
 constexpr std::size_t kShortest =
     voice::kRate * 11 / 10;         // 短い音は、静かな音を足してこの長さにする
 constexpr int kWholeContext = 1500; // 30 秒分
-constexpr int kLeastContext = 512;
+constexpr int kLeastContext = 768;  // これより短いと、同じ言葉を繰り返しやすい
+constexpr int kLeastPartialContext = 512;
 
 struct FreeModel {
     void operator()(whisper_context* context) const noexcept { whisper_free(context); }
@@ -98,12 +99,14 @@ std::expected<std::string, std::string> Recognizer::recognize(const voice::Speec
     };
     auto cancel = speech.cancel;
     parameters.abort_callback_user_data = &cancel;
+    // 既定では短い話でも 30 秒分を調べるので、話した長さに余裕を足した分だけにする。
+    const auto length = static_cast<int>(std::min(samples.size() / 320, std::size_t{1500}));
+    parameters.audio_ctx = std::clamp(length + length / 4 + 256, kLeastContext, kWholeContext);
     if (speech.partial) {
-        // 途中の表示は速さを優先し、話した長さの分だけを調べ、やり直しもしない。
+        // 途中の表示は速さを優先し、やり直しもしない。
         parameters.single_segment = true;
         parameters.temperature_inc = 0;
-        const auto length = static_cast<int>(std::min(samples.size() / 320, std::size_t{1500}));
-        parameters.audio_ctx = std::clamp(length + 128, kLeastContext, kWholeContext);
+        parameters.audio_ctx = std::clamp(length + 128, kLeastPartialContext, kWholeContext);
         parameters.max_tokens = 16 + length / 4;
     }
     const int result =

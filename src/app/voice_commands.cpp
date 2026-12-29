@@ -45,12 +45,11 @@ bool App::start_voice(Voice::Mode mode) {
     std::error_code error;
     const auto model = voice_.model();
     if (model.empty() || !std::filesystem::is_regular_file(model, error)) {
-        show_notice(
-            ui::Tone::Neutral,
-            "音声のモデル (ggml-*.bin) が要ります。日本語には ggml-small.bin 以上が向いています",
-            {answer("ファイルを選ぶ", [this] { choose_voice_model(); }),
-             answer("入手先を開く", [] { platform::open_external(kModelPage); }),
-             answer("やめる", [] {})});
+        show_notice(ui::Tone::Neutral,
+                    "音声のモデルを選んでください (日本語は ggml-small.bin 以上)",
+                    {answer("ファイルを選ぶ", [this] { choose_voice_model(); }),
+                     answer("入手先を開く", [] { platform::open_external(kModelPage); }),
+                     answer("やめる", [] {})});
         return false;
     }
     std::string hint;
