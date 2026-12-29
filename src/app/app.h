@@ -94,9 +94,10 @@ private:
 
     enum class Drag : std::uint8_t { None, Text, Scrollbar, Panel };
 
-    base::JobPool pool_;
+    // 裏の仕事は受信箱とウィンドウを使うので、プールを後に置いて先に止める。
     platform::Window window_;
     base::Mailbox mailbox_;
+    base::JobPool pool_;
     session::Services services_{pool_, mailbox_};
     Appearance appearance_;
     std::optional<render::Renderer> renderer_;
