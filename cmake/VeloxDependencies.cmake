@@ -1,0 +1,59 @@
+# 取り込む部品。すべてコミットを固定する。手元のチェックアウトは
+# -DFETCHCONTENT_SOURCE_DIR_<名前>=絶対パス で差し替えられる。
+include(FetchContent)
+set(FETCHCONTENT_TRY_FIND_PACKAGE_MODE NEVER)
+
+# LUDIARS の部品 (AGENTS.md の表と同じコミット)
+FetchContent_Declare(lorica GIT_REPOSITORY https://github.com/LUDIARS/Lorica.git
+  GIT_TAG bf6e494bb709b9c567e1f73c40968e35553dffe1 EXCLUDE_FROM_ALL SYSTEM)
+FetchContent_Declare(lapilli GIT_REPOSITORY https://github.com/LUDIARS/Lapilli.git
+  GIT_TAG 1e0376759104bdffce5defeb1cf0125c59a135cc SOURCE_SUBDIR native EXCLUDE_FROM_ALL SYSTEM)
+FetchContent_Declare(pictor GIT_REPOSITORY https://github.com/LUDIARS/Pictor.git
+  GIT_TAG 0e5539463e2cec4060542cc09522b7f0f9a91e1c EXCLUDE_FROM_ALL SYSTEM)
+FetchContent_Declare(tela GIT_REPOSITORY https://github.com/LUDIARS/Tela.git
+  GIT_TAG fcb8d9339bf2f8fa1b36957fc7c646484da263aa EXCLUDE_FROM_ALL SYSTEM)
+
+# 計測 (Tracy v0.11.1)。TRACY_ENABLE が OFF なら何も組み込まれない。
+option(TRACY_ENABLE "Tracy の計測を組み込む (このコンピューターからの接続だけを受ける)" OFF)
+set(TRACY_ONLY_LOCALHOST ON CACHE BOOL "" FORCE)
+set(TRACY_NO_BROADCAST ON CACHE BOOL "" FORCE)
+FetchContent_Declare(tracy GIT_REPOSITORY https://github.com/wolfpld/tracy.git
+  GIT_TAG 5d542dc09f3d9378d005092a4ad446bd405f819a GIT_SHALLOW OFF EXCLUDE_FROM_ALL SYSTEM)
+
+# 設定ファイル (toml++ v3.4.0)
+FetchContent_Declare(tomlplusplus GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
+  GIT_TAG 30172438cee64926dc41fdd9c11fb3ba5b2ba9de EXCLUDE_FROM_ALL SYSTEM)
+
+# ウィンドウと入力 (SDL 3.4.22)。Windows では使わない。
+FetchContent_Declare(sdl GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+  GIT_TAG 4efb4a0d95e8187a77f2574d197e6843e483c5bf GIT_SHALLOW OFF EXCLUDE_FROM_ALL SYSTEM)
+
+find_package(Threads REQUIRED)
+
+set(LORICA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(lorica)
+lorica_use_iso_cxx23()
+
+set(LAPILLI_NATIVE_CRYPTO OFF CACHE BOOL "" FORCE)
+set(LAPILLI_NATIVE_ONE_SHOT OFF CACHE BOOL "" FORCE)
+set(LAPILLI_NATIVE_NET OFF CACHE BOOL "" FORCE)
+set(LAPILLI_NATIVE_TESTS OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "取り込む部品のテストを登録しない" FORCE)
+FetchContent_MakeAvailable(lapilli tomlplusplus tracy tela)
+
+if(VELOX_BUILD_APP)
+  find_package(Vulkan REQUIRED COMPONENTS glslc)
+  set(PICTOR_BUILD_DEMO OFF CACHE BOOL "" FORCE)
+  set(PICTOR_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  FetchContent_MakeAvailable(pictor)
+  if(NOT WIN32)
+    find_package(Fontconfig REQUIRED)
+    foreach(unused AUDIO CAMERA GPU HAPTIC HIDAPI JOYSTICK POWER RENDER SENSOR TRAY)
+      set(SDL_${unused} OFF CACHE BOOL "" FORCE)
+    endforeach()
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(sdl)
+  endif()
+endif()

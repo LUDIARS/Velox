@@ -4,7 +4,7 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 
 - 設計書: [docs/design.md](docs/design.md)（元の設計書ページ: https://claude.ai/artifact/31ooJRiSuKwsXGsWFaQqDg ）
 - 実装の手引き: [AGENTS.md](AGENTS.md)
-- 現在の段階: M0（計測と表示）。読み取り専用で開いて、スクロールとカーソル移動ができます。Windows 実機（Ryzen 9 3900X、GTX 1070）で、100MB を開いて最初の画面を出すまで 20 回とも 10ms 以内（中央値 0.74ms、最大 0.93ms）でした。
+- 現在の段階: M1（編集）。ハイライトと検索（M2）、プロジェクト解析と AI（M3）、プレビューと音声（M4）はこれからです。
 
 ## 目標
 
@@ -16,58 +16,71 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 
 対象 OS は Windows が第一、macOS と Linux が第二です。
 
-## M0 を動かす
+## できること
 
-x86-64（AVX2）、Vulkan 1.2 以上に対応するドライバー、Vulkan SDK（glslc を含む）、CMake 3.24 以上、Git、Python 3 が必要です。初回の構成で固定コミットを取得します。手元のチェックアウトは `-DFETCHCONTENT_SOURCE_DIR_PICTOR=絶対パス` で指定できます。LORICA と TRACY も同様です。既定フォントは Pictor の fonts/default.ttf で、実行時にもこのファイルを読みます。別の TrueType フォントは `-DVELOX_FONT=絶対パス` で指定します。
+- 100MB 級のファイルを開いてすぐ編集。行の数え上げは裏で行い、終わるまで行番号は「≈」付きの推定値で出します。
+- 入力、取り消しとやり直し（続けた入力は 1 回分）、行の複製・移動・削除、字下げ、単語単位の移動と削除、タブで複数のファイル。
+- 日本語入力。Windows は TSF、Linux は SDL3 を使い、変換中の文字を本文の中に描きます。
+- UTF-8（BOM の有無）、Shift_JIS（CP932）、UTF-16 の読み書き。改行は LF と CRLF を保ち、変えることもできます。保存は一時ファイルに書いてから置き換えます。
+- 外でファイルが書き換えられたら気付いて読み直します。保存していない変更があるときは、どちらを残すかを選べます。
+- 行番号（相対にもできる）、桁の目盛りと縦線、ライトとダーク（OS に合わせる）、文字の大きさ、折り返し。
 
-### Windows（MSVC 19.52 以上）
+主なショートカット: Ctrl+Shift+P で操作の一覧、Ctrl+G で行へ移動、Ctrl+ホイールか Ctrl++ と Ctrl+- で文字の大きさ、Alt+↑↓ で行の移動、Alt+Z で折り返し。
 
-Visual Studio 2026 18.12 以降と Visual Studio 18 2026 ジェネレーター対応の CMake 4.2 以上を導入し、 x64 開発者用コマンドプロンプトで、ローカル NVMe 上の作業ディレクトリから実行します。以下は cmd.exe 用です。
+## 設定
+
+Ctrl+, で設定ファイル（Windows は `%APPDATA%\Velox\settings.toml`、Linux は `~/.config/velox/settings.toml`）を開きます。保存するとその場で反映します。
+
+| 表 | 項目 |
+|---|---|
+| `[editor]` | `font`、`fallback_font`（名前の並び。TrueType のフォントだけ）、`font_size`、`line_height`、`line_numbers`、`relative_line_numbers`、`show_ruler`、`rulers`、`wrap`、`scroll_lines` |
+| `[theme]` | `mode`（`system`、`light`、`dark`） |
+| `[theme.light]`、`[theme.dark]` | `background`、`foreground`、`muted`、`current_line`、`active_number`、`selection`、`caret`、`ruler`、`scrollbar`、`composition`、`panel`、`panel_border`、`field`、`accent`、`good`、`warning`、`bad`（`"#RRGGBB"` か `"#RRGGBBAA"`） |
+| `[[language]]` | `name`、`extensions`、`tab_width`、`insert_spaces` |
+| `[keys]` | `"ctrl+d" = "edit.duplicate_line"` のように、キーと操作の名前。操作の名前は `src/settings/command.cpp` の表にあります |
+
+## ビルド
+
+x86-64（AVX2）、CMake 3.25 以上、Git、Python 3、Vulkan の開発用ファイルと glslc が要ります。依存ライブラリは初回の構成で、固定したコミットを取得します。手元のチェックアウトを使うときは `-DFETCHCONTENT_SOURCE_DIR_PICTOR=絶対パス` のように指定します。
+
+**Windows:** Visual Studio 2026 18.12 以降（MSVC 19.52 以上）と Vulkan SDK。
 
 ```bat
-cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DTRACY_ENABLE=OFF
-cmake --build build --config Release --target velox velox_tests --parallel
-ctest --test-dir build -C Release --output-on-failure
-python tools/fixtures.py fixtures
-build\Release\velox.exe fixtures\100MB.cpp
-build\Release\velox.exe fixtures\100MB.cpp --bench > warm.log
-python tools/stats.py < warm.log > warm-stats.txt
-python tests/bench.py build\Release\velox.exe
+cmake --preset windows
+cmake --build --preset windows --target velox velox_tests --parallel
+ctest --preset windows
+build\windows\bin\Release\velox.exe ファイル
 ```
 
-ASan は Visual Studio の AddressSanitizer を導入し、別ディレクトリで構成します。
-
-```bat
-cmake -S . -B asan -G "Visual Studio 18 2026" -A x64 -DTRACY_ENABLE=ON -DCMAKE_CXX_FLAGS="/EHsc /fsanitize=address"
-cmake --build asan --config Release --target velox velox_tests --parallel
-ctest --test-dir asan -C Release --output-on-failure
-asan\Release\velox.exe fixtures\100MB.cpp --bench > asan-warm.log 2> asan-stderr.log
-python tools/stats.py < asan-warm.log > asan-stats.txt
-```
-
-### Linux（Clang と libc++ 各 18 以上）
-
-X11、GLFW 3、Xrandr の開発パッケージと CP932 対応の iconv が必要です。Debian 13 での例です。
+**Linux:** clang-19 と libc++-19。必要なパッケージは `.github/workflows/ci.yml` にあります。
 
 ```sh
-CXX=clang++-19 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-stdlib=libc++
-cmake --build build --target velox velox_tests --parallel 4
-ctest --test-dir build --output-on-failure
-python3 tools/fixtures.py fixtures
-build/velox fixtures/sjis.txt
-build/velox fixtures/100MB.cpp --bench > warm.log
-python3 tools/stats.py < warm.log
+cmake --preset release
+cmake --build --preset release --target velox velox_tests
+build/release/bin/velox ファイル
 ```
 
-ASan は別の構成で `-DCMAKE_CXX_FLAGS="-stdlib=libc++ -fsanitize=address -fno-omit-frame-pointer"` を指定します。TSan は address を thread に替え、velox_tests を単独で実行できます。Tracy v0.11.1 は `-DTRACY_ENABLE=ON` でローカル計測用に有効にできます。既定は無効です。
+検証用に `verify`（警告をエラーにする）、`asan-ubsan`、`tsan` のプリセットがあります。画面の要らないテストだけなら `-DVELOX_BUILD_APP=OFF` を付けると Vulkan なしでビルドできます。Tracy での計測は `-DTRACY_ENABLE=ON` です。
 
-### 操作と計測
+## モジュール
 
-- ファイルを引数に起動し、矢印で移動、ホイールでスクロール、PageUp / PageDown でページ移動、F5 で同じファイルを開き直します。Esc で終了します。編集や保存はありません。
-- タイトルの ~ は先頭 64 KiB の平均行長による推定です。確定後は LF 数 + 1 を表示します。空ファイルも 1 行です。表示は 96 桁 × 32 行で、巨大行も表示幅で折り返します。
-- **表示中は入力ファイルを変更・切り詰めしないでください。** Linux のマップで外部からの切り詰めが起こると SIGBUS のおそれがあります。変更監視は未実装です。UTF-8 を優先し、先頭サンプルが不正なら Shift_JIS（CP932）として表示範囲だけ変換します。先頭が ASCII のみの場合は誤判定し得ます。
-- 生成先には新しいディレクトリ名を指定します。1MB.cpp、10MB.cpp、100MB.cpp は十進 MB、giant.txt は先頭行が 40,000,000 バイト、sjis.txt は日本語の CRLF テキストです。
-- `--bench` は最初の表示と全体集計を run=0 とし、同じプロセスで 30 ms の間隔を置いて F5 と共通の経路で 20 回開き直します。計測中は操作しません。OS キャッシュの常駐は保証しません。
-- ログの単位は ms です。total は開くイベント生成から最初の正常な Present 復帰まで、dispatch は処理開始まで、mmap は open とマップ、encoding_ms は判定、prepare は推定とワーカーへの受け渡しなど、split は表示行作成、glyph はグリフ配置、acquire は画像取得とフェンス待ち、submit は取得後からキュー提出、present は Present 呼び出しです。index_ms は開くイベントから別スレッドの全行集計完了までの経過時間です。total と並行するため加算しません。画面への実表示時刻は含みません。
-- 集計には run=0 のウォームアップ、run=1〜20 の順序通りの open と index、完了行が必要です。各 open は対象ファイルの先頭画面を新たに構成し、本文グリフが 1 個以上あり、有効な画像への提出と Present が成功した場合に限ります。カーソル、スクロールバー、代替グリフは本文数に含めません。取得・提示時の SUBOPTIMAL や途中の操作は計測失敗とし、遅い試行を選別しません。通常の閲覧では空ファイルも開けます。
-- total はフェンス待ち、画像取得、Present 内の待機も含みます。index 完了後の再描画と次の試行までの 30 ms は除外します。queued=1 はキューへの受理を示し、物理ディスプレイへの表示完了は保証しません。実ウィンドウを使う追加テストは Linux では `python3 tests/bench.py build/velox` です。
+| 名前 | 役割 |
+|---|---|
+| `base` | スレッドプール、時計、文字コードの基本、改行の探索 |
+| `text` | 本文（断片の平衡木）、ファイルのマップと安全な書き込み、文字コードの変換 |
+| `layout` | 画面の段の区切りと、見えている範囲 |
+| `editor` | 選択、編集の操作、取り消しの履歴 |
+| `session` | 開いている 1 つのファイル。読み込み、保存、外での変更 |
+| `settings` | 設定ファイル、色、操作の一覧、ショートカット |
+| `scene` | GPU を知らない「描くもの」の並び |
+| `view` | 本文の画面を `scene` に並べる |
+| `ui` | タブ、状態の行、操作の一覧（Tela で組む） |
+| `render` | `scene` を Pictor の Vulkan で描く。字形のアトラス |
+| `platform` | ウィンドウ、入力、IME、クリップボード |
+| `app` | 全体をつなぐ |
+
+## 時間を測る
+
+- `velox ファイル --bench` は同じファイルを 21 回開き直し、開く操作から最初の Present が戻るまでと、全行を数え終わるまでを出します。最初の 1 回は慣らしです。
+- `velox ファイル --bench-keys` は入力、改行、削除、取り消し、カーソル、ページ送りを 300 回ずつ行い、入力を受けてから Present が戻るまでを出します。
+- 集計と記録は [tools/README.md](tools/README.md)、Windows の実機での手順は [docs/measure-windows.md](docs/measure-windows.md) にあります。どちらの時間も、画面に光が出るまでの時間は含みません。

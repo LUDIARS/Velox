@@ -1,0 +1,221 @@
+// Domain: application
+// 操作の実行と、操作を選ぶ窓。
+#include "velox/editor/commands.h"
+
+#include "app.h"
+#include "velox/text/mapped_file.h"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <filesystem>
+#include <utility>
+
+namespace velox::app {
+
+using settings::Command;
+
+editor::Style App::typing_style() const {
+    const auto& active = *files_[active_];
+    const auto& language = appearance_.language(active);
+    return {.tab_width = language.tab_width,
+            .insert_spaces = language.insert_spaces,
+            .line_break = std::string(active.line_break())};
+}
+
+void App::edited() {
+    auto& active = file();
+    cursor_.forget_column();
+    active.viewport().reveal(active.document().text(), active.document().selection().head);
+    blink_from_ = base::Clock::now();
+    caret_shown_ = true;
+    dirty_ = true;
+}
+
+void App::execute(Command command) {
+    finish_composition();
+    dirty_ = true;
+    auto& active = file();
+    auto& document = active.document();
+    const auto style = typing_style();
+    const auto edit = [&](auto&& change) {
+        if (!active.complete()) return;
+        change();
+        edited();
+    };
+    auto& settings = appearance_.settings();
+    const auto set_theme = [&](settings::Appearance appearance) {
+        settings.appearance = appearance;
+        window_.set_dark_frame(appearance_.dark());
+    };
+    switch (command) {
+        case Command::NewFile: add(session::FileSession::untitled(services_, ++untitled_)); break;
+        case Command::Open:
+            if (const auto path = window_.ask_open()) open(*path);
+            break;
+        case Command::Save: save_active(false); break;
+        case Command::SaveAs: save_active(true); break;
+        case Command::Close: request_close(active_); break;
+        case Command::Reload:
+            if (active.path().empty()) break;
+            if (active.modified())
+                disk_changed(files_[active_], session::FileSession::Disk::Changed);
+            else
+                static_cast<void>(active.reload());
+            break;
+        case Command::Quit: request_quit(); break;
+        case Command::NextTab: activate((active_ + 1) % files_.size()); break;
+        case Command::PreviousTab: activate((active_ + files_.size() - 1) % files_.size()); break;
+        case Command::Undo: edit([&] { document.undo(); }); break;
+        case Command::Redo: edit([&] { document.redo(); }); break;
+        case Command::Cut:
+        case Command::Copy: {
+            const auto clip = editor::copy(document);
+            if (!clip.text.empty()) window_.set_clipboard(clip.text);
+            if (command == Command::Cut) edit([&] { editor::cut(document); });
+            break;
+        }
+        case Command::Paste: {
+            const std::string text = window_.clipboard();
+            if (!text.empty()) edit([&] { editor::paste(document, text, style); });
+            break;
+        }
+        case Command::SelectAll: document.select({0, document.text().size()}); break;
+        case Command::DeleteLine: edit([&] { editor::delete_lines(document); }); break;
+        case Command::DuplicateLine: edit([&] { editor::duplicate_lines(document, style); }); break;
+        case Command::MoveLineUp: edit([&] { editor::move_lines(document, false, style); }); break;
+        case Command::MoveLineDown: edit([&] { editor::move_lines(document, true, style); }); break;
+        case Command::Indent: edit([&] { editor::indent(document, style); }); break;
+        case Command::Outdent: edit([&] { editor::outdent(document, style); }); break;
+        case Command::GoToLine: open_line_prompt(); break;
+        case Command::Palette: open_command_palette(); break;
+        case Command::OpenSettings: {
+            std::error_code error;
+            const auto& path = appearance_.file();
+            if (!std::filesystem::exists(path, error)) {
+                std::filesystem::create_directories(path.parent_path(), error);
+                if (const auto written = text::write_file(path, settings::default_file());
+                    !written) {
+                    show_notice(ui::Tone::Bad, "設定ファイルを作れません: " +
+                                                   std::string(text::to_string(written.error())));
+                    break;
+                }
+            }
+            open(path);
+            break;
+        }
+        case Command::ZoomIn: appearance_.zoom(1); break;
+        case Command::ZoomOut: appearance_.zoom(-1); break;
+        case Command::ZoomReset: appearance_.zoom(0); break;
+        case Command::ThemeSystem: set_theme(settings::Appearance::System); break;
+        case Command::ThemeLight: set_theme(settings::Appearance::Light); break;
+        case Command::ThemeDark: set_theme(settings::Appearance::Dark); break;
+        case Command::ToggleWrap: settings.wrap = !settings.wrap; break;
+        case Command::ToggleRuler: settings.show_ruler = !settings.show_ruler; break;
+        case Command::ToggleLineNumbers: settings.line_numbers = !settings.line_numbers; break;
+        case Command::EncodingUtf8: active.set_encoding(text::Encoding::Utf8); break;
+        case Command::EncodingUtf8Bom: active.set_encoding(text::Encoding::Utf8Bom); break;
+        case Command::EncodingShiftJis: active.set_encoding(text::Encoding::ShiftJis); break;
+        case Command::EncodingUtf16: active.set_encoding(text::Encoding::Utf16Le); break;
+        case Command::LineEndingLf: active.set_line_ending(text::LineEnding::Lf); break;
+        case Command::LineEndingCrLf: active.set_line_ending(text::LineEnding::CrLf); break;
+    }
+}
+
+void App::open_command_palette() {
+    ui::Palette::Request request{
+        .placeholder = "操作の名前", .choices = {}, .done = {}, .changed = {}};
+    for (const auto& command : settings::commands()) {
+        if (command.command == Command::Palette) continue;
+        const auto chord = appearance_.settings().keys.chord_for(command.command);
+        request.choices.push_back({std::string(command.title),
+                                   chord ? settings::to_string(*chord) : std::string(),
+                                   std::string(command.id)});
+    }
+    request.done = [this](std::optional<std::size_t> choice, const std::string&) {
+        if (!choice) return;
+        // 一覧から Palette 自身を除いた並びでの番号を、操作に戻す。
+        std::size_t index = *choice;
+        for (const auto& command : settings::commands()) {
+            if (command.command == Command::Palette) continue;
+            if (index-- == 0) {
+                deferred_.emplace_back([this, chosen = command.command] { execute(chosen); });
+                return;
+            }
+        }
+    };
+    palette_.open(std::move(request));
+}
+
+void App::open_encoding_palette() {
+    constexpr std::array kChoices{Command::EncodingUtf8, Command::EncodingUtf8Bom,
+                                  Command::EncodingShiftJis, Command::EncodingUtf16};
+    ui::Palette::Request request{
+        .placeholder = "保存するときの文字コード", .choices = {}, .done = {}, .changed = {}};
+    for (const auto command : kChoices)
+        request.choices.push_back({std::string(settings::info(command).title),
+                                   {},
+                                   std::string(settings::info(command).id)});
+    request.done = [this, kChoices](std::optional<std::size_t> choice, const std::string&) {
+        if (choice)
+            deferred_.emplace_back([this, command = kChoices[*choice]] { execute(command); });
+    };
+    palette_.open(std::move(request));
+    dirty_ = true;
+}
+
+void App::open_line_ending_palette() {
+    constexpr std::array kChoices{Command::LineEndingLf, Command::LineEndingCrLf};
+    ui::Palette::Request request{
+        .placeholder = "改行の種類", .choices = {}, .done = {}, .changed = {}};
+    for (const auto command : kChoices)
+        request.choices.push_back({std::string(settings::info(command).title),
+                                   {},
+                                   std::string(settings::info(command).id)});
+    request.done = [this, kChoices](std::optional<std::size_t> choice, const std::string&) {
+        if (choice)
+            deferred_.emplace_back([this, command = kChoices[*choice]] { execute(command); });
+    };
+    palette_.open(std::move(request));
+    dirty_ = true;
+}
+
+void App::open_line_prompt() {
+    palette_.open({.placeholder = "行番号、または 行:桁",
+                   .choices = {},
+                   .done = [this](std::optional<std::size_t>,
+                                  const std::string& query) { go_to(query, true); },
+                   .changed = [this](const std::string& query) { go_to(query, false); }});
+    dirty_ = true;
+}
+
+void App::go_to(const std::string& query, bool finish) {
+    std::size_t line = 0;
+    std::size_t column = 1;
+    const char* const last = query.data() + query.size();
+    const auto [next, error] = std::from_chars(query.data(), last, line);
+    if (error != std::errc{} || line == 0) return;
+    if (next != last && (*next == ':' || *next == ',')) std::from_chars(next + 1, last, column);
+    auto& active = file();
+    const auto& text = active.document().text();
+    if (!text.counted()) {
+        // 数え終わるのは数 ms 後なので、結果が届いてからもう一度行う。
+        if (finish)
+            pool_.submit(base::Priority::Low,
+                         [this, query] { mailbox_.post([this, query] { go_to(query, true); }); });
+        return;
+    }
+    const std::size_t start = text.line_start(std::min(line, text.line_count()) - 1);
+    const layout::Options wide{
+        .columns = 1 << 20, .tab_width = active.viewport().options().tab_width, .wrap = false};
+    const std::size_t target =
+        layout::offset_at(text, layout::row_at(text, start, wide),
+                          static_cast<double>(std::max<std::size_t>(column, 1) - 1), wide);
+    active.viewport().center(text, target);
+    dirty_ = true;
+    if (!finish) return;
+    active.document().select(editor::Selection::caret(target));
+    edited();
+}
+
+} // namespace velox::app

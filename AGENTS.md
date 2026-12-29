@@ -33,16 +33,16 @@ K.M. が決めた事項です。変える必要があると思ったら、変え
 
 | ライブラリ | リポジトリ | 固定するコミット | Velox での役割 | 使い始める段階 |
 |---|---|---|---|---|
-| Pictor | https://github.com/LUDIARS/Pictor | `1f73de513630b48ae032d7df409b7dd294171327` | 本文と UI の GPU 描画、グリフアトラス（`pictor/surface/vulkan_context.h`、`pictor/text/text_rasterizer.h`） | M0 |
-| Lorica | https://github.com/LUDIARS/Lorica | `8ca65b83061d828f2b4cb044c50e0ba20214e64e` | 範囲検査（`Lorica::boundary`）、契約、`lorica_harden_target`、C++23 指定 | M0 |
-| Tela | https://github.com/LUDIARS/Tela | `376a1ae144b49cbd709c9d7a3a9d53b56e5bf98f` | 本文以外の UI（コマンドパレット、設定など） | M1 |
-| Canalis | https://github.com/LUDIARS/Canalis | `6e8bec6221c9af3b9f6004775855fc4e4cb721b5` | プロジェクト解析と AI 通信（C++ 版は `native/`） | M3 |
+| Pictor | https://github.com/LUDIARS/Pictor | `0e5539463e2cec4060542cc09522b7f0f9a91e1c` | 本文と UI の GPU 描画、グリフアトラス（`pictor/surface/vulkan_context.h`、`pictor/text/text_rasterizer.h`） | M0 |
+| Lorica | https://github.com/LUDIARS/Lorica | `bf6e494bb709b9c567e1f73c40968e35553dffe1` | 範囲検査（`Lorica::boundary`）、契約、`lorica_harden_target`、C++23 指定 | M0 |
+| Tela | https://github.com/LUDIARS/Tela | `fcb8d9339bf2f8fa1b36957fc7c646484da263aa` | 本文以外の UI（コマンドパレット、設定など） | M1 |
+| Canalis | https://github.com/LUDIARS/Canalis | `a8845de9f720d5f467b4c361988be04d3f731d79` | プロジェクト解析と AI 通信（C++ 版は `native/`） | M3 |
 
 取り込み方で分かっていること:
 
 - **Pictor:** README の組み込み方は `add_subdirectory` して `pictor` にリンクする形です。`PICTOR_BUILD_DEMO` と `PICTOR_BUILD_TESTS` は既定で ON なので、Velox からは OFF にしてください。Vulkan SDK が要り、GLFW が見つからなければ自分で取りに行きます。x86 では AVX2 を前提にしています。
 - **Lorica:** `cmake_minimum_required(VERSION 3.24)`。`Lorica::boundary` はヘッダーだけ、`Lorica::contracts` は共有ライブラリです。
-- **Tela:** Pictor 連携（`TELA_BUILD_GPU` など）は、Pictor を `find_library` で探す作りです。`add_subdirectory` した Pictor とどう繋ぐかは M1 で決めます。
+- **Tela:** `Tela::Core` の Runtime で組み立てと操作を行い、`Tela::GpuFrame` の `plan_gpu_frame` が返す並びを Velox の描画（`ui/panel.cpp`）で描きます。Tela の GPU 描画（`TELA_BUILD_GPU`）は使いません。
 - **Canalis:** `native/` は Lorica を別のコミット（`cab4f12086e30484f249d1b4aa479bf7cdec13a9`）で取りに行きます。親が先に同じ名前 `lorica` で `FetchContent_Declare` するか `Lorica::boundary` を作っていれば、そちらを使います。Velox 全体で Lorica を 1 つにするため、Velox 側で先に Lorica を宣言してください。
 
 **ライブラリ自体には手を入れないでください。** 直す必要があるもの（例: Canalis の SSE ストリーミング受信、Pictor の GLFW 依存）が見つかったら、`docs/lib-requests.md` に「どのライブラリの、何が足りず、どう直したいか」を書いて報告してください。

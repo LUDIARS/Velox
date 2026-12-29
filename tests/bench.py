@@ -1,4 +1,4 @@
-"""Run with the built viewer and a working Vulkan display."""
+"""できあがった velox を実際のウィンドウで動かし、計測の記録が最後まで正しく出ることを確かめる。"""
 import pathlib
 import subprocess
 import sys
@@ -8,31 +8,32 @@ viewer = pathlib.Path(sys.argv[1]).resolve()
 stats = pathlib.Path(__file__).resolve().parents[1] / "tools" / "stats.py"
 
 
+def run(*args):
+    result = subprocess.run([viewer, *args], capture_output=True, text=True, encoding="utf-8", timeout=120)
+    if result.returncode:
+        sys.exit(f"velox が {result.returncode} で終わりました\n{result.stdout}\n{result.stderr}")
+    return result.stdout
+
+
 def check(log, valid):
-    result = subprocess.run([sys.executable, stats], input=log, text=True,
-                            capture_output=True, timeout=10)
+    result = subprocess.run([sys.executable, stats], input=log, text=True, capture_output=True, timeout=10)
     if (result.returncode == 0) != valid:
-        sys.exit(f"unexpected stats result {result}")
+        sys.exit(f"stats.py の判定が違います: {result}")
 
 
 with tempfile.TemporaryDirectory() as folder:
     path = pathlib.Path(folder) / "screen.txt"
-    for data in (b"", b"   \r\n" * 32 + b"later", b"V\n"):
+    for name, data in (("空のファイル", b""), ("短いファイル", "漢字 abc\n".encode() * 100)):
         path.write_bytes(data)
-        run = subprocess.run([viewer, path, "--bench"], capture_output=True,
-                             text=True, timeout=60)
-        if data != b"V\n":
-            if not run.returncode or "benchmark requires text" not in run.stderr:
-                sys.exit("expected explicit rejection of blank first screen")
-            print("rejected blank first screen, bytes", len(data))
-            continue
-        log = run.stdout
-        if run.returncode or log.count(" text=1 ") != 21:
-            sys.exit("expected exactly one text glyph per frame")
-        check(log, True)
-        for old, new in [("text=1", "text=0"), ("width=", "width=0 ignored="),
-                         ("optimal=1", "optimal=0"), ("queued=1", "queued=0"),
-                         ("images=", "images=0 ignored="), ("run=1 ", "run=0 "),
-                         ("benchmark complete", "")]:
-            check(log.replace(old, new, 1), False)
-        print("valid warm-up + 20 opens accepted, seven invalid logs rejected")
+        log = run(path, "--bench")
+        if data:
+            check(log, True)
+            for old, new in (("optimal=1", "optimal=0"), ("images=", "images=0 ignored="), ("run=1 ", "run=0 "), ("benchmark complete", "")):
+                check(log.replace(old, new, 1), False)
+        print(f"{name}: 開く計測が最後まで動いた")
+    keys = run(path, "--bench-keys")
+    if keys.count("keys case=") != 6 or "benchmark complete" not in keys:
+        sys.exit(f"キー入力の計測が途中で終わりました\n{keys}")
+    if path.read_bytes() != data:
+        sys.exit("計測がファイルを書き換えました")
+    print("キー入力の計測が最後まで動き、ファイルは変わらない")

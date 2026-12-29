@@ -1,61 +1,100 @@
-cmake_minimum_required(VERSION 3.24)
-project(Velox LANGUAGES CXX)
-set(CMAKE_CXX_STANDARD 23)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-if(MSVC AND MSVC_VERSION LESS 1952)
-  message(FATAL_ERROR "ISO C++23 requires MSVC 19.52+")
+cmake_minimum_required(VERSION 3.25)
+project(Velox VERSION 0.1.0 LANGUAGES C CXX)
+if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND MSVC_VERSION LESS 1952)
+  message(FATAL_ERROR "Velox: ISO C++23 には MSVC 19.52 以上 (Visual Studio 2026 18.12 以降) が要ります")
 endif()
-include(FetchContent)
-FetchContent_Declare(lorica GIT_REPOSITORY https://github.com/LUDIARS/Lorica.git GIT_TAG 8ca65b83061d828f2b4cb044c50e0ba20214e64e)
-FetchContent_Declare(pictor GIT_REPOSITORY https://github.com/LUDIARS/Pictor.git GIT_TAG 1f73de513630b48ae032d7df409b7dd294171327)
-FetchContent_Declare(tela GIT_REPOSITORY https://github.com/LUDIARS/Tela.git GIT_TAG 376a1ae144b49cbd709c9d7a3a9d53b56e5bf98f)
-FetchContent_Declare(canalis GIT_REPOSITORY https://github.com/LUDIARS/Canalis.git GIT_TAG 6e8bec6221c9af3b9f6004775855fc4e4cb721b5)
-FetchContent_Declare(tracy GIT_REPOSITORY https://github.com/wolfpld/tracy.git GIT_TAG 5d542dc09f3d9378d005092a4ad446bd405f819a)
-find_package(Vulkan REQUIRED COMPONENTS glslc)
-find_package(Threads REQUIRED)
-set(PICTOR_BUILD_DEMO OFF CACHE BOOL "" FORCE)
-set(PICTOR_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(TRACY_ONLY_LOCALHOST ON CACHE BOOL "" FORCE)
-set(TRACY_NO_BROADCAST ON CACHE BOOL "" FORCE)
-option(TRACY_ENABLE "Enable local Tracy capture" OFF)
-FetchContent_MakeAvailable(lorica)
-lorica_use_iso_cxx23()
-FetchContent_MakeAvailable(pictor tracy)
+option(VELOX_BUILD_APP "画面のあるエディタ本体を作る (Vulkan が要る)" ON)
+option(VELOX_BUILD_TESTS "テストを作る" ON)
 
-add_library(document src/document.cpp)
-lorica_set_contract_semantic(document quick_enforce)
-target_include_directories(document PUBLIC src)
-target_link_libraries(document PUBLIC Lorica::boundary Tracy::TracyClient Threads::Threads)
-add_executable(velox src/viewer.cpp src/renderer.cpp)
-target_link_libraries(velox PRIVATE document pictor Vulkan::Vulkan)
+# 実行ファイルと DLL を 1 か所に置く。
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
+
+include(cmake/LudiarsCxxBaseline.cmake)
+include(cmake/VeloxDependencies.cmake)
+include(cmake/VeloxTargets.cmake)
+
+velox_add_module(base
+  SOURCES jobs.cpp log.cpp newline.cpp unicode.cpp wide.cpp
+  PUBLIC Threads::Threads)
 if(WIN32)
-  target_link_libraries(velox PRIVATE user32)
+  set(text_platform file_windows.cpp sjis_windows.cpp)
 else()
-  target_link_libraries(velox PRIVATE glfw)
+  set(text_platform file_posix.cpp sjis_posix.cpp)
 endif()
-set(VELOX_FONT "${pictor_SOURCE_DIR}/fonts/default.ttf" CACHE FILEPATH "TrueType font")
-target_compile_definitions(velox PRIVATE VELOX_FONT="${VELOX_FONT}")
-enable_testing()
-add_executable(velox_tests tests/tests.cpp)
-target_link_libraries(velox_tests PRIVATE document)
-add_test(NAME document COMMAND velox_tests)
-foreach(t document velox velox_tests)
-  lorica_harden_target(${t})
-  if(MSVC)
-    target_compile_options(${t} PRIVATE /arch:AVX2 /utf-8)
-    target_compile_definitions(${t} PRIVATE NOMINMAX)
-  else()
-    target_compile_options(${t} PRIVATE -mavx2 -Wall -Wextra)
-  endif()
-endforeach()
+velox_add_module(text
+  SOURCES encoding.cpp file_error.cpp ${text_platform} line_index.cpp storage.cpp text.cpp
+  PUBLIC velox_base PRIVATE Lorica::contracts)
 
-foreach(stage vert frag)
-  set(shader "${CMAKE_CURRENT_SOURCE_DIR}/src/text.${stage}")
-  set(header "${CMAKE_CURRENT_BINARY_DIR}/text.${stage}.inc")
-  add_custom_command(OUTPUT "${header}"
-    COMMAND Vulkan::glslc -mfmt=c "${shader}" -o "${header}"
-    DEPENDS "${shader}" VERBATIM)
-  target_sources(velox PRIVATE "${header}")
-endforeach()
-target_include_directories(velox PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+velox_add_module(layout
+  SOURCES rows.cpp viewport.cpp
+  PUBLIC velox_text)
+velox_add_module(scene
+  SOURCES scene.cpp
+  PUBLIC velox_base PRIVATE Lorica::contracts)
+velox_add_module(settings
+  SOURCES command.cpp keymap.cpp settings.cpp theme.cpp
+  PUBLIC velox_text velox_scene PRIVATE tomlplusplus::tomlplusplus)
+velox_add_module(editor
+  SOURCES commands.cpp document.cpp motion.cpp
+  PUBLIC velox_text PRIVATE Lorica::contracts)
+velox_add_module(session
+  SOURCES cursor.cpp file_session.cpp save.cpp
+  PUBLIC velox_editor velox_layout PRIVATE Lorica::contracts)
+velox_add_module(view
+  SOURCES editor_view.cpp
+  PUBLIC velox_session velox_settings)
+velox_add_module(ui
+  SOURCES chrome.cpp palette.cpp panel.cpp
+  PUBLIC velox_scene velox_settings Tela::Core PRIVATE Tela::GpuFrame)
+
+if(VELOX_BUILD_APP)
+  if(WIN32)
+    set(font_search font_search_windows.cpp)
+    set(font_libs dwrite)
+    set(window text_service.cpp text_store.cpp window_win32.cpp)
+    set(window_libs dwmapi imm32 ole32 oleaut32 shell32 user32 uuid)
+  else()
+    set(font_search font_search_linux.cpp)
+    set(font_libs Fontconfig::Fontconfig)
+    set(window window_sdl.cpp)
+    set(window_libs SDL3::SDL3-static)
+  endif()
+  velox_add_module(render
+    SOURCES font.cpp ${font_search} glyph_atlas.cpp renderer.cpp
+    PUBLIC velox_base velox_scene velox_text PRIVATE Lorica::contracts pictor Vulkan::Vulkan Tracy::TracyClient ${font_libs})
+  velox_add_shaders(render scene.vert scene.frag)
+  velox_add_module(platform
+    SOURCES ${window}
+    PUBLIC velox_base PRIVATE ${window_libs})
+  add_executable(velox src/app/app.cpp src/app/appearance.cpp src/app/bench.cpp src/app/commands.cpp src/app/files.cpp
+    src/app/frame.cpp src/app/input.cpp src/app/main.cpp src/app/options.cpp)
+  target_link_libraries(velox PRIVATE velox_platform velox_render velox_ui velox_view)
+  if(WIN32)
+    # コンソールの窓を出さない。引数は wmain で UTF-16 のまま受け取る。
+    target_sources(velox PRIVATE src/app/windows/velox.manifest)
+    target_link_options(velox PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:wmainCRTStartup)
+  endif()
+  _velox_configure(velox)
+endif()
+
+if(VELOX_BUILD_TESTS)
+  enable_testing()
+  add_custom_target(velox_tests)
+  velox_add_test(base unicode)
+  velox_add_test(base jobs LABELS concurrency)
+  velox_add_test(text text)
+  velox_add_test(text file)
+  velox_add_test(text encoding)
+  velox_add_test(layout rows)
+  velox_add_test(editor document)
+  velox_add_test(editor commands)
+  velox_add_test(settings settings)
+  velox_add_test(session file_session LABELS concurrency)
+  velox_add_test(view editor_view)
+  velox_add_test(ui palette)
+  if(VELOX_BUILD_APP AND WIN32)
+    velox_add_test(platform text_service LIBS ole32 user32 uuid)
+  endif()
+endif()
+
+ludiars_cxx_check_targets(PREFIX velox_ MODE FATAL_ERROR)
