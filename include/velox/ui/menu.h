@@ -59,7 +59,7 @@ private:
         }
     };
     void accept(std::size_t index);
-    void step(int by);
+    void step(bool down);
 
     std::vector<Heading> headings_;
     std::function<std::vector<MenuItem>(std::size_t)> fill_;

@@ -22,7 +22,7 @@ struct Row {
     Command command;
     bool separated = false;
 };
-struct Heading {
+struct HeadingView {
     const char* label;
     base::Key key;
     std::span<const Row> rows;
@@ -69,7 +69,7 @@ constexpr std::array kHelp{Row{Command::Palette}};
 // 設定の中身は、画面のパターンの表からも作る。
 constexpr std::size_t kSettingsMenu = 5;
 constexpr std::size_t kWindowMenu = 6;
-constexpr std::array<Heading, 8> kHeadings{{
+constexpr std::array<HeadingView, 8> kHeadings{{
     {"ファイル(F)", base::Key::F, kFile},
     {"編集(E)", base::Key::E, kEdit},
     {"変換(C)", base::Key::C, kConvert},

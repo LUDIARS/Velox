@@ -60,10 +60,12 @@ void Menu::accept(std::size_t index) {
     if (action) action();
 }
 
-void Menu::step(int by) {
-    const auto count = static_cast<int>(items_.size());
-    const int from = selected_ ? static_cast<int>(*selected_) : (by > 0 ? -1 : count);
-    selected_ = static_cast<std::size_t>((from + by + count) % count);
+void Menu::step(bool down) {
+    const std::size_t count = items_.size();
+    if (down)
+        selected_ = selected_ ? (*selected_ + 1) % count : 0;
+    else
+        selected_ = (selected_.value_or(0) + count - 1) % count;
 }
 
 bool Menu::key(base::Key key) {
@@ -79,8 +81,8 @@ bool Menu::key(base::Key key) {
         case base::Key::Enter:
             if (selected_) accept(*selected_);
             break;
-        case base::Key::Up: step(-1); break;
-        case base::Key::Down: step(1); break;
+        case base::Key::Up: step(false); break;
+        case base::Key::Down: step(true); break;
         case base::Key::Home: selected_ = 0; break;
         case base::Key::End: selected_ = items_.size() - 1; break;
         case base::Key::Left: turn(headings_.size() - 1); break;
