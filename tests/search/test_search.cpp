@@ -56,6 +56,22 @@ LAPILLI_TEST("正規表現は行ごとに照合し、RE2 に無い書き方は P
     LAPILLI_CHECK(!Pattern::compile({.text = ""}));
 }
 
+LAPILLI_TEST("必ず入る文字列で行を絞っても、一致は変わらない") {
+    LAPILLI_CHECK((all({.text = "\\btask_\\w+\\(", .regex = true, .match_case = true},
+                       "xtask_a( task_b(1) task_c\nTask_d( task_e(task_f(") ==
+                   List{"task_b(", "task_e(", "task_f("}));
+    // ſ と K (ケルビン) は、区別しない検索では s と k に一致する。
+    LAPILLI_CHECK((all({.text = "tasks?\\d", .regex = true}, "TA\u017F\u212A1 tasks2 task") ==
+                   List{"TA\u017F\u212A1", "tasks2"}));
+    // 候補が詰まっていて、続けて照合するほうに切り替わる所。
+    std::string dense;
+    for (int i = 0; i < 100; ++i) dense += "aaaa\n";
+    LAPILLI_CHECK(
+        (all({.text = "aaa.b", .regex = true}, dense + "aaacb aaadb") == List{"aaacb", "aaadb"}));
+    LAPILLI_CHECK((all({.text = "^return$", .regex = true}, "return\n return\nreturn") ==
+                   List{"return", "return"}));
+}
+
 LAPILLI_TEST("並列の検索は、断片の切れ目や部分の境目でも取りこぼさない") {
     std::mt19937 random(11);
     std::string expected;

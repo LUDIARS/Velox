@@ -1,6 +1,7 @@
 // Domain: search
 #include "velox/search/pattern.h"
 
+#include <re2/prefilter.h>
 #include <re2/re2.h>
 #define PCRE2_CODE_UNIT_WIDTH 8
 #include "literal.h"
@@ -58,6 +59,42 @@ bool at_word_edges(std::string_view bytes, const Match& match) {
     return match.end >= bytes.size() || !joined(before_kind(match.end), kind(match.end));
 }
 
+/// 正規表現のどの一致にも必ず入っている、いちばん長い文字列 (小文字の ASCII)。無ければ空。
+/// folded は、大文字と小文字を区別しない所があるとき。
+std::string needed_in(re2::Prefilter& filter, bool folded) {
+    std::string longest;
+    if (filter.op() == re2::Prefilter::ATOM) {
+        // K (ケルビン) と ſ は ASCII の k と s にも一致するので、その 2 文字では切る。
+        std::string run;
+        for (const char c : filter.atom() + '\0') {
+            if (c >= ' ' && static_cast<unsigned char>(c) < 0x7F &&
+                !(folded && (c == 'k' || c == 's'))) {
+                run += c;
+                continue;
+            }
+            if (run.size() > longest.size()) longest = run;
+            run.clear();
+        }
+    } else if (filter.op() == re2::Prefilter::AND) {
+        for (auto* const part : *filter.subs())
+            if (std::string one = needed_in(*part, folded); one.size() > longest.size())
+                longest = std::move(one);
+    }
+    return longest;
+}
+
+/// 先に探しておくと速くなる文字列。無ければ nullopt。
+std::optional<Literal> needed(const re2::RE2& re, const std::string& source, bool match_case) {
+    constexpr std::size_t kShortest = 3;
+    // 数で書いた文字や ASCII のほかの文字は、小文字にすると別の文字になることがある。
+    if (!ascii(source) || source.contains("\\x")) return std::nullopt;
+    const std::unique_ptr<re2::Prefilter> filter(re2::Prefilter::FromRE2(&re));
+    if (!filter) return std::nullopt;
+    std::string text = needed_in(*filter, !match_case || source.contains("(?"));
+    if (text.size() < kShortest) return std::nullopt;
+    return Literal(std::move(text), false);
+}
+
 /// RE2 の誤りの文を日本語にする。
 std::string describe(re2::RE2::ErrorCode code) {
     switch (code) {
@@ -82,11 +119,46 @@ struct Pattern::Impl {
     std::variant<Literal, std::unique_ptr<re2::RE2>, Code> engine;
     bool regex = false;
     bool whole_word = false;
+    std::optional<Literal> hint; // RE2 の一致に必ず入っている文字列
 
     using Groups = std::array<std::optional<Match>, kMaxGroups>;
     [[nodiscard]] std::optional<Match> next(std::string_view bytes, std::size_t from,
                                             Groups* groups) const;
+    /// hint のある行だけを照合する。
+    [[nodiscard]] std::optional<Match> next_hinted(const re2::RE2& re, std::string_view bytes,
+                                                   std::size_t from) const;
 };
+
+std::optional<Match> Pattern::Impl::next_hinted(const re2::RE2& re, std::string_view bytes,
+                                                std::size_t from) const {
+    constexpr std::size_t kTries = 16;
+    constexpr std::size_t kSparse = 512; // 候補の間がこれより狭ければ、続けて照合したほうが速い
+    const std::size_t start = from;
+    std::size_t end = bytes.size();
+    for (std::size_t tried = 0; from <= bytes.size(); ++tried) {
+        if (tried >= kTries && (from - start) / tried < kSparse) break;
+        const std::size_t at = hint->find(bytes, from);
+        if (at == std::string_view::npos) return std::nullopt;
+        const std::size_t before = bytes.substr(0, at).rfind('\n');
+        const std::size_t line = before == std::string_view::npos ? 0 : before + 1;
+        end = std::min(bytes.find('\n', at), bytes.size());
+        re2::StringPiece found;
+        // 前後を見る式のために、行の外も渡しておく。
+        if (re.Match({bytes.data(), bytes.size()}, std::max(line, from), end, re2::RE2::UNANCHORED,
+                     &found, 1)) {
+            const auto begin = static_cast<std::size_t>(found.data() - bytes.data());
+            return Match{begin, begin + found.size()};
+        }
+        from = end + 1;
+    }
+    if (from > bytes.size()) return std::nullopt;
+    re2::StringPiece found;
+    if (!re.Match({bytes.data(), bytes.size()}, from, bytes.size(), re2::RE2::UNANCHORED, &found,
+                  1))
+        return std::nullopt;
+    const auto begin = static_cast<std::size_t>(found.data() - bytes.data());
+    return Match{begin, begin + found.size()};
+}
 
 std::optional<Match> Pattern::Impl::next(std::string_view bytes, std::size_t from,
                                          Groups* groups) const {
@@ -96,6 +168,7 @@ std::optional<Match> Pattern::Impl::next(std::string_view bytes, std::size_t fro
         return Match{at, at + literal->needle().size()};
     }
     if (const auto* re = std::get_if<std::unique_ptr<re2::RE2>>(&engine)) {
+        if (hint && groups == nullptr) return next_hinted(**re, bytes, from);
         std::array<re2::StringPiece, kMaxGroups> parts;
         const int wanted =
             groups != nullptr ? std::min(kMaxGroups, (*re)->NumberOfCapturingGroups() + 1) : 1;
@@ -144,9 +217,9 @@ Pattern& Pattern::operator=(const Pattern&) = default;
 std::expected<Pattern, PatternError> Pattern::compile(const Query& query) {
     if (query.text.empty())
         return std::unexpected(PatternError{"探す文字がありません", std::nullopt});
-    const auto make = [&](auto engine) {
-        return Pattern(
-            std::make_shared<const Impl>(Impl{std::move(engine), query.regex, query.whole_word}));
+    const auto make = [&](auto engine, std::optional<Literal> hint = {}) {
+        return Pattern(std::make_shared<const Impl>(
+            Impl{std::move(engine), query.regex, query.whole_word, std::move(hint)}));
     };
     // 大文字と小文字を区別しない検索で ASCII のほかの文字があれば、文字の対応を知っている RE2
     // に任せる。
@@ -160,7 +233,10 @@ std::expected<Pattern, PatternError> Pattern::compile(const Query& query) {
     options.set_max_mem(64 << 20);
     const std::string source = query.regex ? "(?m)" + query.text : query.text;
     auto re = std::make_unique<re2::RE2>(source, options);
-    if (re->ok()) return make(std::move(re));
+    if (re->ok()) {
+        auto hint = query.regex ? needed(*re, query.text, query.match_case) : std::nullopt;
+        return make(std::move(re), std::move(hint));
+    }
 
     // 先読み、後読み、後方参照などは PCRE2 で照合する。
     int error = 0;
