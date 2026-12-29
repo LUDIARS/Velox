@@ -15,7 +15,7 @@ include(cmake/VeloxDependencies.cmake)
 include(cmake/VeloxTargets.cmake)
 
 velox_add_module(base
-  SOURCES fuzzy.cpp jobs.cpp log.cpp newline.cpp unicode.cpp wide.cpp
+  SOURCES fuzzy.cpp jobs.cpp log.cpp marks.cpp newline.cpp unicode.cpp wide.cpp
   PUBLIC Threads::Threads)
 if(LUDIARS_CXX_SANITIZE STREQUAL "tsan")
   target_sources(velox_base PRIVATE tests/tsan_libcxx.cpp)
@@ -101,7 +101,7 @@ if(VELOX_BUILD_APP)
     set(window_libs SDL3::SDL3-static)
   endif()
   velox_add_module(render
-    SOURCES font.cpp ${font_search} glyph_atlas.cpp renderer.cpp
+    SOURCES canvas.cpp font.cpp font_source.cpp ${font_search} glyph_atlas.cpp renderer.cpp
     PUBLIC velox_base velox_scene velox_text PRIVATE Lorica::contracts pictor Vulkan::Vulkan Tracy::TracyClient ${font_libs})
   velox_add_shaders(render scene.vert scene.frag)
   velox_add_module(platform
@@ -163,6 +163,8 @@ if(VELOX_BUILD_TESTS)
   endif()
   if(VELOX_BUILD_APP)
     velox_add_test(platform instance LABELS concurrency)
+    velox_add_test(render canvas)
+    target_include_directories(velox_test_render_canvas PRIVATE src/render)
     velox_add_test(speech recognizer)
     target_compile_definitions(velox_test_speech_recognizer PRIVATE
       VELOX_SOURCE_FILE="${PROJECT_SOURCE_DIR}/README.md"

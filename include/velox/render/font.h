@@ -4,10 +4,13 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace velox::render {
@@ -54,8 +57,34 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+struct FontFile {
+    std::filesystem::path path;
+    std::function<bool(char32_t)> covers; // その字を持つか。ファイルを読まずに分かる
+};
 /// フォント名からファイルの場所を探す。無ければ nullopt。
-[[nodiscard]] std::optional<std::filesystem::path> find_font(std::string_view family);
+/// Thread-safety: thread-safe
+[[nodiscard]] std::optional<FontFile> find_font(std::string_view family);
+
+/// 名前で選んだフォント。中身は大きい (日本語のもので 10MB ほど) ので、初めて要るときに読む。
+/// Thread-safety: thread-safe
+class FontSource {
+public:
+    explicit FontSource(std::string name) : name_(std::move(name)) {}
+
+    /// 見つからないか、読めなければ nullptr。
+    [[nodiscard]] const FontFace* face() const;
+    /// その字を持っているときだけ読む。持っていなければ nullptr。
+    [[nodiscard]] const FontFace* face_for(char32_t codepoint) const;
+
+private:
+    const std::optional<FontFile>& file() const;
+
+    std::string name_;
+    mutable std::once_flag searched_, loaded_;
+    mutable std::optional<FontFile> file_;
+    mutable std::shared_ptr<const FontFace> face_;
+};
+
 /// この OS で本文に使う名前と、足りない文字を補う名前の、既定の並び。
 [[nodiscard]] std::vector<std::string> default_fonts();
 [[nodiscard]] std::vector<std::string> fallback_fonts();

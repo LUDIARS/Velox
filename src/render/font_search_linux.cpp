@@ -7,7 +7,7 @@
 
 namespace velox::render {
 
-std::optional<std::filesystem::path> find_font(std::string_view family) {
+std::optional<FontFile> find_font(std::string_view family) {
     struct PatternDeleter {
         void operator()(FcPattern* pattern) const noexcept { ::FcPatternDestroy(pattern); }
     };
@@ -34,9 +34,19 @@ std::optional<std::filesystem::path> find_font(std::string_view family) {
     }
     FcChar8* file = nullptr;
     if (::FcPatternGetString(found.get(), FC_FILE, 0, &file) != FcResultMatch) return std::nullopt;
-    return std::filesystem::path(
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): 文字の型 (§C2.5)
-        reinterpret_cast<const char*>(file));
+    FontFile font;
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): 文字の型 (§C2.5)
+    font.path = reinterpret_cast<const char*>(file);
+    FcCharSet* characters = nullptr;
+    if (::FcPatternGetCharSet(found.get(), FC_CHARSET, 0, &characters) == FcResultMatch) {
+        const std::shared_ptr<FcCharSet> kept(::FcCharSetCopy(characters), ::FcCharSetDestroy);
+        font.covers = [kept](char32_t codepoint) {
+            return ::FcCharSetHasChar(kept.get(), codepoint) != FcFalse;
+        };
+    } else {
+        font.covers = [](char32_t) { return true; };
+    }
+    return font;
 }
 
 std::vector<std::string> default_fonts() {
