@@ -30,12 +30,13 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 - ファイル内の検索と置換。大文字と小文字、単語の単位、正規表現（`$1` で置き換えに使える）を選べ、入力のたびに一致を数え直します。正規表現の誤りはその場で知らせ、よく使う形の候補も出します。
 - フォルダーを開いて、`.gitignore` を守りながら全体を検索。結果は 1 つのタブに並び、一致した行をそこで直して保存すると元のファイルに反映します。名前の一部でファイルを開くこともできます。
 - プロジェクトの解析。フォルダーを開くと裏で C++ の型、関数、変数、マクロの索引を作り、定義への移動、使っている所の検索、名前からの検索、フォルダーごとの役割をまとめた概要を出します。索引は残しておき、次に開いたときは変わったファイルだけを読み直します。名前と書かれた範囲で探すので、同じ名前の定義がいくつもあるときは一覧から選びます。
+- 言語サーバーとの併用。C++ で clangd が使えるときは、定義への移動と使っている所を clangd に聞き、オーバーロードやコメントの中の同じ名前を見分けます。型と説明も見られます。用意ができる前や、1 秒で答えが無いときは、自前の索引で答えます。
 - AI。会話の欄（Ctrl+L）でプロジェクトについて聞けます。AI は全体の検索、定義の検索、ファイルの読み取りを自分で行い、書き換えは「AI の提案」のタブに差分で出します。まとまりごとに採用でき、採用は取り消し 1 回で戻せます。検索の結果のタブから呼ぶと、その行と前後を渡します。
 - 選んだ所の書き換え（Ctrl+I）、続きのコードの候補（Ctrl+Space、または入力が止まったとき。Tab で確定）、言葉から作る正規表現の候補（手元で試して件数を添えます）、正規表現の説明。
 - Markdown のプレビュー（Ctrl+Shift+V）。Windows では本文の右に並び、入力に合わせて変わった所だけを書き換え、スクロールも合わせます。Linux ではブラウザーで開きます。
 - 音声入力（F9）と、声での操作（Shift+F9）。認識は whisper.cpp で、このコンピューターの中だけで行います。
 
-主なショートカット: Ctrl+Shift+P で操作の一覧、Ctrl+F で検索、Ctrl+H で置換、F3 で次の一致、Ctrl+Shift+O でフォルダーを開く、Ctrl+Shift+F で全体から検索、F4 で次の結果、Ctrl+P で名前からファイルを開く、F12 か Ctrl+クリックで定義へ移動、Shift+F12 で使っている所、Ctrl+T でプロジェクトの名前から、Ctrl+Shift+M でこのファイルの定義から移動、Ctrl+Shift+V で Markdown のプレビュー、F9 を押している間は音声入力、Alt+← と Alt+→ で移動の前後へ、Ctrl+G で行へ移動、Ctrl+ホイールか Ctrl++ と Ctrl+- で文字の大きさ、Alt+↑↓ で行の移動、Alt+Z で折り返し。
+主なショートカット: Ctrl+Shift+P で操作の一覧、Ctrl+F で検索、Ctrl+H で置換、F3 で次の一致、Ctrl+Shift+O でフォルダーを開く、Ctrl+Shift+F で全体から検索、F4 で次の結果、Ctrl+P で名前からファイルを開く、F12 か Ctrl+クリックで定義へ移動、Shift+F12 で使っている所、Alt+F12 で型と説明（言語サーバーが要る）、Ctrl+T でプロジェクトの名前から、Ctrl+Shift+M でこのファイルの定義から移動、Ctrl+Shift+V で Markdown のプレビュー、F9 を押している間は音声入力、Alt+← と Alt+→ で移動の前後へ、Ctrl+G で行へ移動、Ctrl+ホイールか Ctrl++ と Ctrl+- で文字の大きさ、Alt+↑↓ で行の移動、Alt+Z で折り返し。
 
 ## 設定
 
@@ -46,9 +47,30 @@ Ctrl+, で設定ファイル（Windows は `%APPDATA%\Velox\settings.toml`、Lin
 | `[editor]` | `font`、`fallback_font`（名前の並び。TrueType のフォントだけ）、`font_size`、`line_height`、`line_numbers`、`relative_line_numbers`、`show_ruler`、`rulers`、`wrap`、`scroll_lines` |
 | `[theme]` | `mode`（`system`、`light`、`dark`） |
 | `[theme.light]`、`[theme.dark]` | `background`、`foreground`、`muted`、`current_line`、`active_number`、`selection`、`caret`、`match`、`current_match`、`ruler`、`scrollbar`、`composition`、`panel`、`panel_border`、`field`、`accent`、`good`、`warning`、`bad`、コードの色の `comment`、`keyword`、`type`、`function`、`string`、`number`、`constant`、`preprocessor`、`property`、`namespace`（`"#RRGGBB"` か `"#RRGGBBAA"`） |
-| `[[language]]` | `name`、`extensions`、`tab_width`、`insert_spaces`。色付けは `line_comments`、`block_comments`、`long_strings`（複数行の文字列）、`quotes`、`raw_strings`、`preprocessor`、`uppercase_types`、`keywords`、`types`、`constants` |
+| `[[language]]` | `name`、`extensions`、`tab_width`、`insert_spaces`。色付けは `line_comments`、`block_comments`、`long_strings`（複数行の文字列）、`quotes`、`raw_strings`、`preprocessor`、`uppercase_types`、`keywords`、`types`、`constants`。言語サーバーは `server`（下の「言語サーバーの使い方」） |
 | `[voice]`、`[voice.words]` | 下の「音声入力の使い方」にあります |
 | `[keys]` | `"ctrl+d" = "edit.duplicate_line"` のように、キーと操作の名前。操作の名前は `src/settings/command.cpp` の表にあります |
+
+## 言語サーバーの使い方
+
+C++ では、次の 2 つがそろうと clangd を裏で動かします。動いている間は、右下の言語の名前に「+ clangd」と出ます。
+
+- `PATH` に `clangd` がある（Windows では LLVM のインストーラーか `winget install LLVM.LLVM` で入ります）。
+- 開いたフォルダーに `compile_commands.json` か `compile_flags.txt` がある。`build/` と、`build/構成の名前/`、`out/build/構成の名前/` の中も見て、いちばん新しいものを使います。CMake なら、Ninja で `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` を付けると作られます。Visual Studio のジェネレーターでは作られません。
+
+使わないときや、ほかの言語で使うときは、設定に書きます。
+
+```toml
+[[language]]
+name = "C++"
+server = []
+
+[[language]]
+name = "Rust"
+server = ["rust-analyzer"]
+```
+
+rust-analyzer のように、開いただけでプロジェクトの中のコード（`build.rs` など）を動かすものがあります。そのため、clangd のほかは書いたときだけ使います。clangd は、索引をプロジェクトの `.cache/clangd/` に書きます。
 
 ## AI の使い方
 
@@ -132,6 +154,7 @@ build/release/bin/velox ファイル
 | `search` | 検索の式（文字列、RE2、PCRE2）と、並列の検索、置換 |
 | `project` | `.gitignore` を守ったファイルの一覧と、全体の検索 |
 | `syntax` | 簡易レキサー、tree-sitter の構文木、2 つを合わせた色付け |
+| `lsp` | 言語サーバーの起動と、やり取り |
 | `analysis` | プロジェクトの索引（Canalis のパイプライン）、定義の検索、概要 |
 | `net` | HTTP の POST（Windows は WinHTTP、Linux は libcurl） |
 | `ai` | Claude API と OpenAI 互換の API、AI に使わせる道具、頼み方 |
