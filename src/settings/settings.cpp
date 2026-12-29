@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cstdlib>
 #include <optional>
 #include <sstream>
 #include <utility>
@@ -290,14 +289,10 @@ mode = "system"   # system、light、dark
 
 std::filesystem::path settings_path() {
 #ifdef _WIN32
-    const wchar_t* const base = _wgetenv(L"APPDATA");
-    return (base != nullptr ? std::filesystem::path(base) : std::filesystem::path(L".")) /
-           L"Velox" / L"settings.toml";
+    return base::environment_path("APPDATA").value_or(".") / "Velox" / "settings.toml";
 #else
-    if (const char* const base = std::getenv("XDG_CONFIG_HOME"); base != nullptr && *base != '\0')
-        return std::filesystem::path(base) / "velox" / "settings.toml";
-    const char* const home = std::getenv("HOME");
-    return std::filesystem::path(home != nullptr ? home : ".") / ".config" / "velox" /
+    const auto home = base::environment_path("HOME").value_or(".");
+    return base::environment_path("XDG_CONFIG_HOME").value_or(home / ".config") / "velox" /
            "settings.toml";
 #endif
 }

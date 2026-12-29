@@ -3,6 +3,9 @@
 
 #include "velox/base/unicode.h"
 
+#include <cstdlib>
+#include <utility>
+
 namespace velox::base {
 namespace {
 
@@ -60,6 +63,22 @@ std::filesystem::path path_from_utf8(std::string_view utf8) {
 std::string path_to_utf8(const std::filesystem::path& path) {
     const std::u8string utf8 = path.u8string();
     return {utf8.begin(), utf8.end()};
+}
+
+std::optional<std::filesystem::path> environment_path(const std::string& name) {
+#ifdef _WIN32
+    wchar_t* value = nullptr;
+    if (_wdupenv_s(&value, nullptr, widen(name).c_str()) != 0 || value == nullptr)
+        return std::nullopt;
+    std::filesystem::path path(value);
+    std::free(
+        value); // NOLINT(cppcoreguidelines-no-malloc): _wdupenv_s が malloc で確保する (§C2.2)
+#else
+    const char* const value = std::getenv(name.c_str());
+    if (value == nullptr) return std::nullopt;
+    std::filesystem::path path(value);
+#endif
+    return path.empty() ? std::nullopt : std::optional(std::move(path));
 }
 
 } // namespace velox::base
