@@ -20,6 +20,7 @@ inline double ms(Time start, Time end = Clock::now()) {
 constexpr size_t chunk = 65536;
 struct Document {
   std::string_view bytes;
+  std::filesystem::path path;
   bool sjis = false;
   size_t estimate = 1;
   double map_ms = 0, detect_ms = 0, index_ms = 0;

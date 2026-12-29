@@ -1,0 +1,80 @@
+# ビルドとテスト。Linux は Clang (sanitizer 付きも)、Windows は MSVC。
+# ここで測った時間は共有ランナーとソフトウェア描画の値で、Windows 実機の性能の判定には使わない。
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: linux clang (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: release, type: Release, flags: ""}
+          - {name: asan-ubsan, type: RelWithDebInfo, flags: "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"}
+          - {name: tsan, type: RelWithDebInfo, flags: "-fsanitize=thread -fno-omit-frame-pointer"}
+    env:
+      CC: clang-19
+      CXX: clang++-19
+    steps:
+      - uses: actions/checkout@v4
+      - name: ビルドの道具
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang-19 libc++-19-dev libc++abi-19-dev libclang-rt-19-dev \
+            libvulkan-dev glslc mesa-vulkan-drivers libglfw3-dev xvfb
+      # ランナーの既定 (アドレス空間の乱数化が強い) だと ThreadSanitizer が起動時に落ちる
+      - if: matrix.name == 'tsan'
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.type }} "-DCMAKE_CXX_FLAGS=-stdlib=libc++ ${{ matrix.flags }}"
+      - run: cmake --build build --target velox_tests
+      - run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: 画面に描いて計測の道具を確かめる (ソフトウェア描画)
+        if: matrix.name == 'release'
+        run: |
+          cmake --build build --target velox
+          python3 tests/test_measure.py
+          xvfb-run -a python3 tests/bench.py build/velox
+          xvfb-run -a python3 tools/measure.py run --exe build/velox --case 100MB.cpp --build "$GITHUB_SHA" \
+            --configuration Release --gpu "llvmpipe" --out report
+          { echo "Linux のランナーでのソフトウェア描画の値です。"; cat report/report.md; } >> "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    name: windows msvc
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: C:\vcpkg-cache
+          key: vcpkg-vulkan-${{ runner.os }}-1
+      - name: Vulkan のローダーと glslc
+        shell: pwsh
+        env:
+          VCPKG_BINARY_SOURCES: 'clear;files,C:\vcpkg-cache,readwrite'
+        run: |
+          New-Item -ItemType Directory -Force C:\vcpkg-cache | Out-Null
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install vulkan-loader shaderc --triplet x64-windows-release --host-triplet x64-windows-release
+      - name: Configure
+        shell: pwsh
+        run: >
+          cmake -S . -B build -G "Visual Studio 18 2026" -A x64
+          "-DVulkan_INCLUDE_DIR=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-release/include"
+          "-DVulkan_LIBRARY=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-release/lib/vulkan-1.lib"
+          "-DVulkan_GLSLC_EXECUTABLE=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-release/tools/shaderc/glslc.exe"
+      - run: cmake --build build --config Release --target velox velox_tests --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error

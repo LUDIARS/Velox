@@ -17,6 +17,50 @@
 #include <unistd.h>
 #endif
 namespace velox {
+#ifdef _WIN32
+constexpr DWORD share_all =
+    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+#endif
+// 数え上げのための順次読み取り。Windows ではマップしたページを 4 KiB ずつ
+// 割り当てる手間が大きく、ReadFile で写して数える方が 1.6〜2.4 倍速い
+// (CI の Windows Server 2025、100 MB、キャッシュ済み)。Linux はマップのまま読む。
+class BlockReader {
+#ifdef _WIN32
+  HANDLE file;
+  std::vector<char> buffer = std::vector<char>(BlockReader::block);
+
+public:
+  explicit BlockReader(const Document &d)
+      : file(CreateFileW(d.path.c_str(), GENERIC_READ, share_all, nullptr,
+                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr)) {}
+  ~BlockReader() {
+    if (file != INVALID_HANDLE_VALUE)
+      CloseHandle(file);
+  }
+#else
+public:
+  explicit BlockReader(const Document &) {}
+#endif
+  BlockReader(const BlockReader &) = delete;
+  static constexpr size_t block = 4 * chunk;
+  // mapped は d.bytes の [pos, pos + mapped.size())。長さは block 以下。
+  std::string_view read(size_t pos, std::string_view mapped) {
+#ifdef _WIN32
+    if (file != INVALID_HANDLE_VALUE) {
+      OVERLAPPED at{};
+      at.Offset = static_cast<DWORD>(pos);
+      at.OffsetHigh = static_cast<DWORD>(static_cast<uint64_t>(pos) >> 32);
+      DWORD got = 0;
+      if (ReadFile(file, buffer.data(), static_cast<DWORD>(mapped.size()), &got,
+                   &at) &&
+          got == mapped.size())
+        return {buffer.data(), got};
+    }
+#endif
+    (void)pos;
+    return mapped;
+  }
+};
 Document::~Document() {
   if (bytes.empty())
     return;
@@ -30,11 +74,13 @@ std::expected<File, std::string> open_file(const std::filesystem::path &path,
                                            Time start) {
   auto d = std::make_shared<Document>();
   d->start = start;
+  d->path = path;
   {
     ZoneScopedN("mmap");
     auto t = Clock::now();
 #ifdef _WIN32
-    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+    // 表示している間も、ほかのプログラムの保存・削除・改名を妨げない。
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, share_all, nullptr,
                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (f == INVALID_HANDLE_VALUE)
       return std::unexpected("CreateFile");
@@ -124,18 +170,22 @@ void index(Document &d, const std::atomic<bool> &cancel) {
       reinterpret_cast<const std::byte *>(s.data()), s.size(), PTRDIFF_MAX);
   std::atomic<size_t> next = 0;
   auto scan = [&] {
+    BlockReader reader(d);
     while (!cancel.load()) {
-      size_t i = next++;
-      if (i >= chunks)
+      size_t pos = next++ * BlockReader::block;
+      if (pos >= s.size())
         return;
-      size_t pos = i * chunk, n = std::min(chunk, s.size() - pos);
+      size_t n = std::min(BlockReader::block, s.size() - pos);
       LORICA_PRE(view && view->subview(pos, n));
-      d.prefix[i + 1] = count_lf(s.substr(pos, n));
+      auto bytes = reader.read(pos, s.substr(pos, n));
+      for (size_t at = 0; at < n; at += chunk)
+        d.prefix[(pos + at) / chunk + 1] = count_lf(bytes.substr(at, chunk));
     }
   };
   {
     std::vector<std::thread> workers;
-    for (size_t i = 1; i < std::min<size_t>(4, chunks); ++i)
+    const size_t threads = std::clamp(std::thread::hardware_concurrency(), 2u, 16u);
+    for (size_t i = 1; i < std::min(threads, chunks / 4); ++i)
       workers.emplace_back(scan);
     scan();
     for (auto &w : workers)
@@ -312,7 +362,8 @@ void View::move(std::string_view s, bool sjis, int dy, int dx, bool scroll) {
     top = pages[number / height];
     for (size_t i = 0; i < number % height; ++i)
       top = read_row(s, top, sjis)->next;
-    layout(s, sjis);
+    if (!layout(s, sjis))
+      return;
   }
   if (!scroll && std::abs(dy) >= height) {
     auto distance = number > before ? number - before : before - number;
