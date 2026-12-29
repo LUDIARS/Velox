@@ -8,7 +8,6 @@
 #include "velox/text/mapped_file.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <fstream>
 #include <utility>
 
@@ -21,10 +20,9 @@ std::string_view secret_name(settings::Ai::Provider provider) noexcept {
 
 /// 保存する仕組みの無い OS のために、環境変数からも受け取る。
 std::string key_from_environment(settings::Ai::Provider provider) {
-    // NOLINTNEXTLINE(concurrency-mt-unsafe): 環境変数は書き換えない (§C3)
-    const char* const value = std::getenv(
+    const auto value = base::environment_path(
         provider == settings::Ai::Provider::Claude ? "ANTHROPIC_API_KEY" : "VELOX_AI_KEY");
-    return value == nullptr ? std::string() : std::string(value);
+    return value ? base::path_to_utf8(*value) : std::string();
 }
 
 std::string root_name(const std::filesystem::path& root) {
