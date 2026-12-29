@@ -128,6 +128,7 @@ void App::handle(const platform::Event& event) {
     const auto input = [&] {
         if (!input_at_) input_at_ = event.at;
         dirty_ = true;
+        refresh_panel();
     };
     if (const auto* press = std::get_if<platform::KeyPress>(&event.what)) {
         input();

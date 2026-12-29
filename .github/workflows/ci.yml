@@ -35,7 +35,7 @@ jobs:
       - if: matrix.app == 'ON'
         name: 画面のための部品
         run: >
-          sudo apt-get install -y libvulkan-dev glslc mesa-vulkan-drivers libglfw3-dev xvfb libfontconfig-dev fonts-dejavu-core fonts-noto-cjk
+          sudo apt-get install -y libvulkan-dev glslc mesa-vulkan-drivers libglfw3-dev xvfb xdotool libfontconfig-dev fonts-dejavu-core fonts-noto-cjk
           libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxkbcommon-dev libxfixes-dev libxtst-dev
       # ランナーの既定 (アドレス空間の乱数化が強い) だと ThreadSanitizer が起動時に落ちる
       - if: matrix.preset == 'tsan'
@@ -50,6 +50,7 @@ jobs:
           VELOX=build/${{ matrix.preset }}/bin/velox
           python3 tests/test_measure.py
           xvfb-run -a python3 tests/bench.py $VELOX
+          xvfb-run -a python3 tests/ui_smoke.py $VELOX
           xvfb-run -a python3 tools/measure.py run --exe $VELOX --case 100MB.cpp --fixtures fixtures --build "$GITHUB_SHA" --configuration Release --out report
           {
             echo "Linux のランナーでのソフトウェア描画の値です。"

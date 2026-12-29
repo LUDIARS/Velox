@@ -137,6 +137,17 @@ void App::declare(const ui::Extent& extent, ui::Margins& margins) {
     else if (!wanted_focus_.empty())
         panel_.focus(wanted_focus_);
     wanted_focus_.clear();
+    panel_stale_ = false;
+}
+
+void App::refresh_panel() {
+    const bool fields =
+        panel_.has_focus() || palette_.is_open() || find_.is_open() || !wanted_focus_.empty();
+    if (std::exchange(panel_stale_, true) && fields) {
+        ui::Margins ignored;
+        declare(extent(), ignored);
+        panel_stale_ = true;
+    }
 }
 
 std::expected<render::FrameReport, std::string> App::draw() {

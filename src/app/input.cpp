@@ -135,7 +135,12 @@ void App::on_key(const platform::KeyPress& press) {
 }
 
 void App::on_text(const std::string& text) {
-    preedit_ = {};
+    if (!preedit_.text.empty()) {
+        // 欄に挟んで見せていた変換中の文字を抜いてから、確定した文字を入れる。
+        preedit_ = {};
+        panel_stale_ = true;
+        refresh_panel();
+    }
     if (panel_.has_focus()) {
         panel_.text(text);
         return;

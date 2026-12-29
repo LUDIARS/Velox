@@ -63,6 +63,9 @@ private:
     // frame.cpp
     [[nodiscard]] ui::Chrome chrome();
     void declare(const ui::Extent& extent, ui::Margins& margins);
+    /// 1 フレームに入力がいくつも届いたとき、前の入力で変わった部品を、次の入力の前に並べ直す。
+    /// 並べ直さないと、入力欄は古い値に文字を足し、閉じた欄や開いたばかりの欄にも合わない。
+    void refresh_panel();
     [[nodiscard]] std::string position_text();
 
     // files.cpp
@@ -154,6 +157,7 @@ private:
     bool focused_ = true;
     bool checking_settings_ = false;
     bool dirty_ = true;
+    bool panel_stale_ = false; // 並べたあとに入力があったか
     bool quit_ = false;
     bool replacing_ = false; // 検索の帯に、置換の欄も出す
     std::string failure_;
