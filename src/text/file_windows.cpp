@@ -24,12 +24,28 @@ FileError from_last_error(FileError fallback) noexcept {
 
 HANDLE as_handle(std::intptr_t value) noexcept { return std::bit_cast<HANDLE>(value); }
 
+/// 読み終わりを待つためのもの。スレッドごとに 1 つ持つ。
+class Event {
+public:
+    Event() : handle_(::CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
+    ~Event() {
+        if (handle_ != nullptr) ::CloseHandle(handle_);
+    }
+    Event(const Event&) = delete;
+    Event& operator=(const Event&) = delete;
+    [[nodiscard]] HANDLE get() const noexcept { return handle_; }
+
+private:
+    HANDLE handle_;
+};
+
 } // namespace
 
 std::expected<MappedFile, FileError> MappedFile::open(const std::filesystem::path& path) {
-    HANDLE file = ::CreateFileW(path.c_str(), GENERIC_READ,
-                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    // 同期のハンドルは、読み込みを 1 つずつ順番に行う。並列に読めるように、重複 I/O で開く。
+    HANDLE file = ::CreateFileW(
+        path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
         const FileError error = from_last_error(FileError::MapFailed);
         const DWORD attributes = ::GetFileAttributesW(path.c_str());
@@ -99,12 +115,18 @@ std::string_view MappedFile::read(std::size_t offset, std::size_t length,
                                   std::span<char> buffer) const noexcept {
     const auto mapped = bytes().substr(offset, length);
     if (file_ == -1 || mapped.size() > buffer.size()) return mapped;
+    thread_local const Event finished;
+    if (finished.get() == nullptr) return mapped;
     OVERLAPPED at{};
     at.Offset = static_cast<DWORD>(offset & 0xFFFFFFFF);
     at.OffsetHigh = static_cast<DWORD>(static_cast<std::uint64_t>(offset) >> 32);
+    at.hEvent = finished.get();
     DWORD got = 0;
-    const BOOL done =
-        ::ReadFile(as_handle(file_), buffer.data(), static_cast<DWORD>(mapped.size()), &got, &at);
+    const HANDLE file = as_handle(file_);
+    bool done = ::ReadFile(file, buffer.data(), static_cast<DWORD>(mapped.size()), &got, &at) != 0;
+    // メモリーに無い所は後から届く。buffer を使い終わるまで、必ず待つ。
+    if (!done && ::GetLastError() == ERROR_IO_PENDING)
+        done = ::GetOverlappedResult(file, &at, &got, TRUE) != 0;
     return done && got == mapped.size() ? std::string_view(buffer.data(), got) : mapped;
 }
 
