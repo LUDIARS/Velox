@@ -16,6 +16,9 @@ include(cmake/VeloxTargets.cmake)
 velox_add_module(base
   SOURCES fuzzy.cpp jobs.cpp log.cpp newline.cpp unicode.cpp wide.cpp
   PUBLIC Threads::Threads)
+if(LUDIARS_CXX_SANITIZE STREQUAL "tsan")
+  target_sources(velox_base PRIVATE tests/tsan_libcxx.cpp)
+endif()
 if(WIN32)
   set(text_platform file_windows.cpp sjis_windows.cpp)
 else()
