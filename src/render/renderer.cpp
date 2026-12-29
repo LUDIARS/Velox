@@ -495,11 +495,12 @@ bool Renderer::Impl::copy_glyphs(VkCommandBuffer commands, Flight& flight) {
 
 bool Renderer::Impl::record(VkCommandBuffer commands, std::uint32_t index, Flight& flight,
                             Color background) {
-    const VkBuffer before = flight.instances.buffer;
+    // 作り直したバッファが前と同じハンドルになることがあるので、大きさで見分ける。
+    const VkDeviceSize before = flight.instances.capacity;
     const VkDeviceSize size =
         std::max<VkDeviceSize>(instances.size() * sizeof(Instance), sizeof(Instance));
     if (!reserve(flight.instances, size, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)) return false;
-    if (flight.instances.buffer != before) {
+    if (flight.instances.capacity != before) {
         const VkDescriptorBufferInfo storage{flight.instances.buffer, 0, VK_WHOLE_SIZE};
         VkWriteDescriptorSet write{};
         write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
