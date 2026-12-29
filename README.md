@@ -4,7 +4,7 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 
 - 設計書: [docs/design.md](docs/design.md)（元の設計書ページ: https://claude.ai/artifact/31ooJRiSuKwsXGsWFaQqDg ）
 - 実装の手引き: [AGENTS.md](AGENTS.md)
-- 現在の段階: M3（プロジェクトの解析と AI）。プレビューと音声（M4）はこれからです。
+- 現在の段階: M4（Markdown のプレビューと音声入力）。設計書の M0 から M4 までの機能が入っています。
 
 ## 目標
 
@@ -31,8 +31,10 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 - プロジェクトの解析。フォルダーを開くと裏で C++ の型、関数、変数、マクロの索引を作り、定義への移動、使っている所の検索、名前からの検索、フォルダーごとの役割をまとめた概要を出します。索引は残しておき、次に開いたときは変わったファイルだけを読み直します。名前と書かれた範囲で探すので、同じ名前の定義がいくつもあるときは一覧から選びます。
 - AI。会話の欄（Ctrl+L）でプロジェクトについて聞けます。AI は全体の検索、定義の検索、ファイルの読み取りを自分で行い、書き換えは「AI の提案」のタブに差分で出します。まとまりごとに採用でき、採用は取り消し 1 回で戻せます。検索の結果のタブから呼ぶと、その行と前後を渡します。
 - 選んだ所の書き換え（Ctrl+I）、続きのコードの候補（Ctrl+Space、または入力が止まったとき。Tab で確定）、言葉から作る正規表現の候補（手元で試して件数を添えます）、正規表現の説明。
+- Markdown のプレビュー（Ctrl+Shift+V）。Windows では本文の右に並び、入力に合わせて変わった所だけを書き換え、スクロールも合わせます。Linux ではブラウザーで開きます。
+- 音声入力（F9）と、声での操作（Shift+F9）。認識は whisper.cpp で、このコンピューターの中だけで行います。
 
-主なショートカット: Ctrl+Shift+P で操作の一覧、Ctrl+F で検索、Ctrl+H で置換、F3 で次の一致、Ctrl+Shift+O でフォルダーを開く、Ctrl+Shift+F で全体から検索、F4 で次の結果、Ctrl+P で名前からファイルを開く、F12 か Ctrl+クリックで定義へ移動、Shift+F12 で使っている所、Ctrl+T でプロジェクトの名前から、Ctrl+Shift+M でこのファイルの定義から移動、Alt+← と Alt+→ で移動の前後へ、Ctrl+G で行へ移動、Ctrl+ホイールか Ctrl++ と Ctrl+- で文字の大きさ、Alt+↑↓ で行の移動、Alt+Z で折り返し。
+主なショートカット: Ctrl+Shift+P で操作の一覧、Ctrl+F で検索、Ctrl+H で置換、F3 で次の一致、Ctrl+Shift+O でフォルダーを開く、Ctrl+Shift+F で全体から検索、F4 で次の結果、Ctrl+P で名前からファイルを開く、F12 か Ctrl+クリックで定義へ移動、Shift+F12 で使っている所、Ctrl+T でプロジェクトの名前から、Ctrl+Shift+M でこのファイルの定義から移動、Ctrl+Shift+V で Markdown のプレビュー、F9 を押している間は音声入力、Alt+← と Alt+→ で移動の前後へ、Ctrl+G で行へ移動、Ctrl+ホイールか Ctrl++ と Ctrl+- で文字の大きさ、Alt+↑↓ で行の移動、Alt+Z で折り返し。
 
 ## 設定
 
@@ -44,6 +46,7 @@ Ctrl+, で設定ファイル（Windows は `%APPDATA%\Velox\settings.toml`、Lin
 | `[theme]` | `mode`（`system`、`light`、`dark`） |
 | `[theme.light]`、`[theme.dark]` | `background`、`foreground`、`muted`、`current_line`、`active_number`、`selection`、`caret`、`match`、`current_match`、`ruler`、`scrollbar`、`composition`、`panel`、`panel_border`、`field`、`accent`、`good`、`warning`、`bad`、コードの色の `comment`、`keyword`、`type`、`function`、`string`、`number`、`constant`、`preprocessor`、`property`、`namespace`（`"#RRGGBB"` か `"#RRGGBBAA"`） |
 | `[[language]]` | `name`、`extensions`、`tab_width`、`insert_spaces`。色付けは `line_comments`、`block_comments`、`long_strings`（複数行の文字列）、`quotes`、`raw_strings`、`preprocessor`、`uppercase_types`、`keywords`、`types`、`constants` |
+| `[voice]`、`[voice.words]` | 下の「音声入力の使い方」にあります |
 | `[keys]` | `"ctrl+d" = "edit.duplicate_line"` のように、キーと操作の名前。操作の名前は `src/settings/command.cpp` の表にあります |
 
 ## AI の使い方
@@ -68,6 +71,31 @@ model = "qwen3-coder"
 - **入力中の候補:** カーソルの前後の数千文字。鍵を入れたときに聞かれ、「出す」を選んだときだけ、入力が止まるたびに送ります。
 
 `.env` や秘密鍵のような、秘密を入れるファイルは読ませず、送りません。「このプロジェクトを AI に送らない・送る」で、プロジェクトごとに止められます。
+
+## 音声入力の使い方
+
+最初に、whisper.cpp のモデル（`ggml-*.bin`）を選びます。F9 を押すと、入手先を開くボタンと、ファイルを選ぶボタンが出ます。日本語には `ggml-small.bin` 以上が向いています。大きいモデルほど正確で、遅くなります。モデルは Velox には付いていません。
+
+- **F9:** 押している間に話すと、途中の文字が薄く出て、間を空けると確定します。短く押して離すと、もう一度押すまで聞き続けます。Esc でやめます。1 区切りが取り消し 1 回で戻ります。
+- **コードの中:** 「int x イコール 10 セミコロン」が `int x = 10;` になります。コメント、文字列、文章のファイルでは、言葉のまま入れます。
+- **口述の途中の指示:** 先頭で「検索、」「全体検索、」「AI、」と区切って言うと、続きを探すか、AI に聞く欄に入れます。AI に送るのは、Enter を押したときです。
+- **Shift+F9:** 話したことを操作の指示として聞きます。「検索 vector」「120 行目」のほか、「保存」のような操作の名前を言えます。
+
+```toml
+[voice]
+model = "C:/models/ggml-small.bin"   # 書かなければ、画面で選んだもの
+language = "ja"                      # en など。auto なら聞き分ける
+symbols = true                       # コードの中で、記号の言葉を記号に直す
+
+[voice.words]                        # 言葉を足す。端の空白は、隣との間を空ける
+"標準出力" = "std::cout << "
+```
+
+録音はウィンドウから離れると止まります。音も、認識した文字も、外へは送りません（「AI、」と頼んで Enter を押したものを除きます）。
+
+## Markdown のプレビューで開くもの
+
+プレビューは、本文に書かれた HTML やスクリプトを動かさず、文字として見せます。画像は、開いているフォルダーの中のものと、`https` のものを出します。リンクは、プロジェクトの中のファイルなら Velox で、ウェブのものは既定のブラウザーで開きます。
 
 ## ビルド
 
@@ -106,13 +134,16 @@ build/release/bin/velox ファイル
 | `analysis` | プロジェクトの索引（Canalis のパイプライン）、定義の検索、概要 |
 | `net` | HTTP の POST（Windows は WinHTTP、Linux は libcurl） |
 | `ai` | Claude API と OpenAI 互換の API、AI に使わせる道具、頼み方 |
+| `markdown` | Markdown を HTML のまとまりにし、変わった所を求める。プレビューのページ |
+| `voice` | 話の区切り、途中と確定の認識の順番、話した言葉を記号や指示に直す |
+| `speech` | マイクの録音（miniaudio）と、認識（whisper.cpp） |
 | `session` | 開いている 1 つのファイル。読み込み、保存、外での変更 |
 | `settings` | 設定ファイル、色、操作の一覧、ショートカット |
 | `scene` | GPU を知らない「描くもの」の並び |
 | `view` | 本文の画面を `scene` に並べる |
 | `ui` | タブ、状態の行、操作の一覧（Tela で組む） |
 | `render` | `scene` を Pictor の Vulkan で描く。字形のアトラス |
-| `platform` | ウィンドウ、入力、IME、クリップボード、鍵の保存 |
+| `platform` | ウィンドウ、入力、IME、クリップボード、鍵の保存、WebView2 |
 | `app` | 全体をつなぐ |
 
 ## 時間を測る

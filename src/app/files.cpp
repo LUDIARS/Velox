@@ -13,6 +13,8 @@ namespace velox::app {
 
 void App::activate(std::size_t index) {
     active_ = std::min(index, files_.size() - 1);
+    if (preview_.is_open() && appearance_.language(file()).name == "Markdown")
+        preview_.follow(files_[active_], project_.root());
     preedit_ = {};
     cursor_.forget_column();
     dirty_ = true;

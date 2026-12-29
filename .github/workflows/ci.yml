@@ -43,6 +43,20 @@ jobs:
       - run: cmake --preset ${{ matrix.preset }} -DVELOX_BUILD_APP=${{ matrix.app }}
       - run: cmake --build --preset ${{ matrix.preset }} --target velox_tests
       - run: ctest --preset ${{ matrix.preset }}
+      - if: matrix.app == 'ON'
+        uses: actions/cache@v4
+        with:
+          path: ~/whisper
+          key: whisper-ggml-tiny
+      - name: 本物のモデルで、録音を文字にする
+        if: matrix.app == 'ON'
+        run: |
+          MODEL=~/whisper/ggml-tiny.bin
+          mkdir -p ~/whisper
+          test -f $MODEL || curl -sSfL --retry 3 -o $MODEL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin
+          echo "bd577a113a864445d4c299885e0cb97d4ba92b5f  $MODEL" | sha1sum -c
+          BUILD=build/${{ matrix.preset }}
+          VELOX_WHISPER_MODEL=$MODEL VELOX_WHISPER_SAMPLE=$BUILD/_deps/whisper-src/samples/jfk.wav $BUILD/bin/velox_test_speech_recognizer
       - name: 画面に描いて計測の道具を確かめる (ソフトウェア描画)
         if: matrix.app == 'ON'
         run: |

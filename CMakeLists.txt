@@ -63,6 +63,12 @@ velox_add_module(net
 velox_add_module(ai
   SOURCES agent.cpp claude.cpp client.cpp openai.cpp sse.cpp toolbox.cpp
   PUBLIC velox_analysis PRIVATE velox_net nlohmann_json::nlohmann_json)
+velox_add_module(markdown
+  SOURCES markdown.cpp page.cpp
+  PUBLIC velox_syntax PRIVATE md4c nlohmann_json::nlohmann_json)
+velox_add_module(voice
+  SOURCES listener.cpp phrases.cpp spoken.cpp
+  PUBLIC velox_base)
 velox_add_module(session
   SOURCES cursor.cpp file_session.cpp save.cpp
   PUBLIC velox_editor velox_layout PRIVATE Lorica::contracts)
@@ -77,12 +83,12 @@ if(VELOX_BUILD_APP)
   if(WIN32)
     set(font_search font_search_windows.cpp)
     set(font_libs dwrite)
-    set(window secret_win32.cpp text_service.cpp text_store.cpp window_win32.cpp)
-    set(window_libs advapi32 dwmapi imm32 ole32 oleaut32 shell32 user32 uuid)
+    set(window secret_win32.cpp web_view_win32.cpp text_service.cpp text_store.cpp window_win32.cpp)
+    set(window_libs webview2 advapi32 dwmapi imm32 ole32 oleaut32 shell32 user32 uuid)
   else()
     set(font_search font_search_linux.cpp)
     set(font_libs Fontconfig::Fontconfig)
-    set(window secret_none.cpp window_sdl.cpp)
+    set(window secret_none.cpp web_view_none.cpp window_sdl.cpp)
     set(window_libs SDL3::SDL3-static)
   endif()
   velox_add_module(render
@@ -92,10 +98,13 @@ if(VELOX_BUILD_APP)
   velox_add_module(platform
     SOURCES ${window}
     PUBLIC velox_base PRIVATE ${window_libs})
+  velox_add_module(speech
+    SOURCES recognizer.cpp recorder.cpp
+    PUBLIC velox_voice PRIVATE miniaudio whisper)
   add_executable(velox src/app/ai_commands.cpp src/app/app.cpp src/app/assistant.cpp src/app/appearance.cpp src/app/bench.cpp src/app/commands.cpp src/app/files.cpp src/app/find.cpp
-    src/app/frame.cpp src/app/input.cpp src/app/main.cpp src/app/options.cpp src/app/navigate.cpp src/app/project.cpp
-    src/app/project_commands.cpp src/app/review.cpp src/app/side.cpp src/app/symbols.cpp)
-  target_link_libraries(velox PRIVATE velox_ai velox_analysis velox_platform velox_render velox_ui velox_view)
+    src/app/frame.cpp src/app/input.cpp src/app/main.cpp src/app/options.cpp src/app/navigate.cpp src/app/preview.cpp src/app/project.cpp
+    src/app/project_commands.cpp src/app/review.cpp src/app/side.cpp src/app/symbols.cpp src/app/voice.cpp src/app/voice_commands.cpp)
+  target_link_libraries(velox PRIVATE velox_ai velox_analysis velox_markdown velox_platform velox_render velox_speech velox_ui velox_view)
   if(WIN32)
     # コンソールの窓を出さない。引数は wmain で UTF-16 のまま受け取る。
     target_sources(velox PRIVATE src/app/windows/velox.manifest)
@@ -125,11 +134,20 @@ if(VELOX_BUILD_TESTS)
   velox_add_test(analysis index LABELS concurrency)
   velox_add_test(net http LIBS $<$<PLATFORM_ID:Windows>:ws2_32> LABELS concurrency)
   velox_add_test(ai ai LIBS nlohmann_json::nlohmann_json $<$<PLATFORM_ID:Windows>:ws2_32> LABELS concurrency)
+  velox_add_test(markdown markdown)
+  velox_add_test(voice spoken)
+  velox_add_test(voice listener LABELS concurrency)
   velox_add_test(session file_session LABELS concurrency)
   velox_add_test(view editor_view)
   velox_add_test(ui palette)
   if(VELOX_BUILD_APP AND WIN32)
     velox_add_test(platform text_service LIBS ole32 user32 uuid)
+  endif()
+  if(VELOX_BUILD_APP)
+    velox_add_test(speech recognizer)
+    target_compile_definitions(velox_test_speech_recognizer PRIVATE
+      VELOX_SOURCE_FILE="${PROJECT_SOURCE_DIR}/README.md"
+      VELOX_EMPTY_MODEL="${whisper_SOURCE_DIR}/models/for-tests-ggml-tiny.bin")
   endif()
 endif()
 

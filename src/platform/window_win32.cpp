@@ -337,9 +337,10 @@ std::expected<Window, WindowError> Window::create(std::string_view title, int wi
     const auto scaled = [&](int value) {
         return MulDiv(value, static_cast<int>(dpi), USER_DEFAULT_SCREEN_DPI);
     };
-    impl->window = CreateWindowExW(WS_EX_ACCEPTFILES, kClass, name.c_str(), WS_OVERLAPPEDWINDOW,
-                                   CW_USEDEFAULT, CW_USEDEFAULT, scaled(width), scaled(height),
-                                   nullptr, nullptr, instance, impl.get());
+    impl->window =
+        CreateWindowExW(WS_EX_ACCEPTFILES, kClass, name.c_str(),
+                        WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
+                        scaled(width), scaled(height), nullptr, nullptr, instance, impl.get());
     if (impl->window == nullptr) return std::unexpected(WindowError::Unavailable);
     impl->cursors = {LoadCursorW(nullptr, IDC_ARROW), LoadCursorW(nullptr, IDC_IBEAM),
                      LoadCursorW(nullptr, IDC_SIZEWE), LoadCursorW(nullptr, IDC_HAND)};

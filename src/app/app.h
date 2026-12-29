@@ -6,6 +6,7 @@
 #include "colors.h"
 #include "find.h"
 #include "options.h"
+#include "preview.h"
 #include "project.h"
 #include "review.h"
 #include "side.h"
@@ -22,6 +23,7 @@
 #include "velox/ui/panel.h"
 #include "velox/ui/side_bar.h"
 #include "velox/view/editor_view.h"
+#include "voice.h"
 
 #include <chrono>
 #include <expected>
@@ -150,6 +152,18 @@ private:
     bool accept_ghost();
     void update_completion(base::Time now);
 
+    // voice_commands.cpp
+    void on_voice_key(Voice::Mode mode, const platform::KeyPress& press);
+    void on_voice_release(platform::Key key);
+    bool start_voice(Voice::Mode mode);
+    void choose_voice_model();
+    /// カーソルの所で、話した記号の言葉をコードに直すか。
+    [[nodiscard]] bool dictating_code();
+    /// 話した言葉を、カーソルの所に入れる形にする。
+    [[nodiscard]] std::string spoken_text(const std::string& said);
+    void on_phrase(const std::string& said);
+    void run_order(const voice::Order& order);
+
     // input.cpp
     /// 会話の文字を選んでいるときのキー。使ったら true。
     bool on_side_key(const platform::KeyPress& press);
@@ -189,10 +203,17 @@ private:
     Project project_{services_};
     Symbols symbols_{services_};
     History history_;
+    Preview preview_;
+    float preview_left_ = 0; // プレビューの左端 (物理ピクセル)
+    void toggle_preview();
+    void open_link(const std::string& target);
     Review review_{services_};
     Side side_{services_};
     float side_left_ = 0; // 会話の欄の左端 (物理ピクセル)。開いていなければウィンドウの右端
     Assistant assistant_; // スレッドがプールと受信箱を使うので、どちらよりも後に置く
+    Voice voice_;
+    platform::Key voice_key_ = platform::Key::None; // 押している間だけ聞くためのキー
+    base::Time voice_pressed_;
 
     struct GhostText {
         std::weak_ptr<session::FileSession> file;

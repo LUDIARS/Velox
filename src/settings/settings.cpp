@@ -255,6 +255,23 @@ void read_ai(const toml::table& root, Ai& ai, std::vector<std::string>& problems
             "ai.key: 鍵は設定に書かず、「AI の API キーを入れる」で入れてください");
 }
 
+void read_voice(const toml::table& root, Voice& voice, std::vector<std::string>& problems) {
+    const auto* const table = root["voice"].as_table();
+    if (table == nullptr) return;
+    const Reader reader(*table, "voice.", problems);
+    if (const auto model = reader.text("model")) voice.model = *model;
+    if (const auto language = reader.text("language")) voice.language = *language;
+    reader.read("symbols", voice.symbols);
+    const auto* const words = (*table)["words"].as_table();
+    if (words == nullptr) return;
+    for (const auto& [said, node] : *words) {
+        if (const auto typed = node.value<std::string>())
+            voice.words.emplace_back(said.str(), *typed);
+        else
+            problems.push_back("voice.words." + std::string(said.str()) + ": 文字列で書きます");
+    }
+}
+
 } // namespace
 
 const Language& Settings::language_for(const std::filesystem::path& path) const {
@@ -327,6 +344,7 @@ Loaded parse(std::string_view source) {
     read_languages(root, settings.languages, out.problems);
     read_keys(root, settings.keys, out.problems);
     read_ai(root, settings.ai, out.problems);
+    read_voice(root, settings.voice, out.problems);
     return out;
 }
 
@@ -377,6 +395,14 @@ mode = "system"   # system、light、dark
 # provider = "openai"
 # url = "http://localhost:11434/v1"
 # model = "qwen3-coder"
+
+# 音声入力。認識はこのコンピューターの中だけで行います。
+# [voice]
+# model = "C:/models/ggml-small.bin"   # 書かなければ、画面で選んだもの
+# language = "ja"                # en など。auto なら聞き分ける
+# symbols = true                 # コードの中では「かっこ」「セミコロン」などを記号に直す
+# [voice.words]                  # 言葉を足す。文字の端の空白は、隣との間を空ける
+# "標準出力" = "std::cout << "
 
 # ショートカット。空の文字列にすると外せます。
 # [keys]
