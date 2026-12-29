@@ -90,8 +90,9 @@ jobs:
         shell: pwsh
         run: |
           $icd = Get-ChildItem "C:\Program Files*\Google\Chrome\Application\*\vk_swiftshader_icd.json" | Select-Object -First 1
-          $env:VK_DRIVER_FILES = $icd.FullName
-          $env:VK_ICD_FILENAMES = $icd.FullName
+          # 管理者で動くランナーでは、ローダーが環境変数の指定を無視するので、レジストリに登録する。
+          New-Item -Force "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers" | Out-Null
+          New-ItemProperty -Force -Path "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers" -Name $icd.FullName -PropertyType DWord -Value 0 | Out-Null
           $exe = "build\windows\bin\Release\velox.exe"
           python -X utf8 tests\bench.py $exe
           if ($LASTEXITCODE) { exit 1 }
