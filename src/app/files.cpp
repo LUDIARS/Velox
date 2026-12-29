@@ -95,6 +95,7 @@ void App::save_active(bool choose_path, std::function<void()> after) {
 }
 
 void App::remove(std::size_t index) {
+    if (!files_[index]->path().empty()) servers_.closed(files_[index]->path());
     files_.erase(files_.begin() + static_cast<std::ptrdiff_t>(index));
     if (files_.empty()) files_.push_back(session::FileSession::untitled(services_, untitled_ = 1));
     activate(index < active_ || active_ == files_.size() ? active_ - (active_ > 0 ? 1 : 0)

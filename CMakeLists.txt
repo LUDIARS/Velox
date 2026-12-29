@@ -56,9 +56,11 @@ velox_add_module(analysis
 if(WIN32)
   set(http http_winhttp.cpp)
   set(http_libs winhttp)
+  set(child child_win32.cpp)
 else()
   find_package(CURL 7.85 REQUIRED)
   set(http http_curl.cpp)
+  set(child child_posix.cpp)
   set(http_libs CURL::libcurl)
 endif()
 velox_add_module(net
@@ -73,6 +75,9 @@ velox_add_module(markdown
 velox_add_module(voice
   SOURCES listener.cpp phrases.cpp spoken.cpp
   PUBLIC velox_base)
+velox_add_module(lsp
+  SOURCES ${child} client.cpp protocol.cpp
+  PUBLIC velox_project PRIVATE nlohmann_json::nlohmann_json)
 velox_add_module(session
   SOURCES cursor.cpp file_session.cpp save.cpp
   PUBLIC velox_editor velox_layout PRIVATE Lorica::contracts)
@@ -107,8 +112,8 @@ if(VELOX_BUILD_APP)
     PUBLIC velox_voice PRIVATE miniaudio whisper)
   add_executable(velox src/app/ai_commands.cpp src/app/app.cpp src/app/assistant.cpp src/app/appearance.cpp src/app/bench.cpp src/app/commands.cpp src/app/files.cpp src/app/find.cpp
     src/app/frame.cpp src/app/input.cpp src/app/main.cpp src/app/options.cpp src/app/navigate.cpp src/app/preview.cpp src/app/project.cpp
-    src/app/project_commands.cpp src/app/review.cpp src/app/side.cpp src/app/symbols.cpp src/app/voice.cpp src/app/voice_commands.cpp)
-  target_link_libraries(velox PRIVATE velox_ai velox_analysis velox_markdown velox_platform velox_render velox_speech velox_ui velox_view)
+    src/app/project_commands.cpp src/app/review.cpp src/app/servers.cpp src/app/side.cpp src/app/symbols.cpp src/app/voice.cpp src/app/voice_commands.cpp)
+  target_link_libraries(velox PRIVATE velox_ai velox_analysis velox_lsp velox_markdown velox_platform velox_render velox_speech velox_ui velox_view)
   if(WIN32)
     # コンソールの窓を出さない。引数は wmain で UTF-16 のまま受け取る。
     target_sources(velox PRIVATE src/app/windows/velox.manifest)
@@ -139,6 +144,13 @@ if(VELOX_BUILD_TESTS)
   velox_add_test(net http LIBS $<$<PLATFORM_ID:Windows>:ws2_32> LABELS concurrency)
   velox_add_test(ai ai LIBS nlohmann_json::nlohmann_json $<$<PLATFORM_ID:Windows>:ws2_32> LABELS concurrency)
   velox_add_test(markdown markdown)
+  velox_add_test(lsp protocol)
+  velox_add_test(lsp client LABELS concurrency)
+  add_executable(velox_fake_server tests/lsp/fake_server.cpp)
+  target_link_libraries(velox_fake_server PRIVATE velox_lsp nlohmann_json::nlohmann_json)
+  _velox_configure(velox_fake_server)
+  add_dependencies(velox_test_lsp_client velox_fake_server)
+  target_compile_definitions(velox_test_lsp_client PRIVATE VELOX_FAKE_SERVER="$<TARGET_FILE:velox_fake_server>")
   velox_add_test(voice spoken)
   velox_add_test(voice listener LABELS concurrency)
   velox_add_test(session file_session LABELS concurrency)

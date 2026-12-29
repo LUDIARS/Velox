@@ -9,6 +9,7 @@
 #include "preview.h"
 #include "project.h"
 #include "review.h"
+#include "servers.h"
 #include "side.h"
 #include "symbols.h"
 #include "velox/base/jobs.h"
@@ -98,7 +99,15 @@ private:
 
     // navigate.cpp
     void go_to_definition();
+    /// 自前の索引から、head にある name の定義へ移る。
+    void define_from_index(const std::string& name, std::size_t head);
     void find_references();
+    void show_type();
+    /// 言語サーバーが使えるなら聞き、返ってきたときに本文と見ているファイルが同じなら answered
+    /// を呼ぶ。 答えが無かったときは空の答えを渡す。使えなければ何もせず false。
+    bool ask_server(lsp::Question question, std::size_t at,
+                    std::function<void(const lsp::Answer&)> answered);
+    void show_answers(const std::string& name, const std::vector<lsp::Place>& places);
     void open_symbol_palette();
     void open_outline_palette();
     void open_overview();
@@ -119,6 +128,8 @@ private:
     void open_pattern_palette();
     void open_project_find();
     void run_project_find();
+    /// 検索の結果を書く一覧。前のものが開いていれば、それを使う。
+    [[nodiscard]] std::shared_ptr<session::FileSession> results_page();
     void open_quick_open();
     void open_location(const project::Location& location);
     void open_result();
@@ -207,6 +218,7 @@ private:
     Find find_{services_};
     Project project_{services_};
     Symbols symbols_{services_};
+    Servers servers_{services_}; // スレッドが受信箱を使うので、受信箱より後に置く
     History history_;
     Preview preview_;
     float preview_left_ = 0; // プレビューの左端 (物理ピクセル)

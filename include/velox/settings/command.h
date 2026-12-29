@@ -47,6 +47,7 @@ enum class Command : std::uint8_t {
     GoToLine,
     GoToDefinition,
     FindReferences,
+    ShowType,
     FindSymbol,
     FindSymbolInFile,
     GoBack,

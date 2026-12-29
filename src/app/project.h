@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,9 @@ public:
     void search(const search::Pattern& pattern, const std::string& title,
                 const std::string& include, std::map<std::string, text::Text> unsaved,
                 const std::shared_ptr<session::FileSession>& out, std::function<void()> changed);
+    /// ほかで見つけた場所を、検索の結果と同じ形で out に書く。
+    void list(const std::string& title, std::span<const project::FileHits> hits,
+              const std::shared_ptr<session::FileSession>& out);
     [[nodiscard]] bool is_results(const session::FileSession& file) const noexcept {
         return results_.lock().get() == &file;
     }

@@ -48,6 +48,7 @@ constexpr std::array kCommands{
     CommandView{Command::GoToLine, "go.line", "行へ移動", "ctrl+g"},
     CommandView{Command::GoToDefinition, "go.definition", "定義へ移動", "f12"},
     CommandView{Command::FindReferences, "go.references", "使っている所を探す", "shift+f12"},
+    CommandView{Command::ShowType, "go.type", "型と説明を見る (言語サーバー)", "alt+f12"},
     CommandView{Command::FindSymbol, "go.symbol", "名前で定義を探す", "ctrl+t"},
     CommandView{Command::FindSymbolInFile, "go.symbol_in_file", "このファイルの定義",
                 "ctrl+shift+m"},

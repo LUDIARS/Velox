@@ -22,7 +22,8 @@ struct Language {
     std::vector<std::string> extensions; // 点は付けない。小文字
     int tab_width = 4;
     bool insert_spaces = true;
-    syntax::LexerRules rules; // 色付けの決まり
+    syntax::LexerRules rules;        // 色付けの決まり
+    std::vector<std::string> server; // 言語サーバーの起動のしかた。空なら使わない
 };
 
 /// AI の問い合わせ先。鍵はここには書かない。
