@@ -65,6 +65,7 @@ target_include_directories(treesitter_cpp_static SYSTEM PUBLIC "${treesitter_SOU
   PRIVATE "${treesitter_SOURCE_DIR}/lib/src")
 set_source_files_properties("${treesitter_cpp_SOURCE_DIR}/src/parser.c" "${treesitter_cpp_SOURCE_DIR}/src/scanner.c"
   PROPERTIES INCLUDE_DIRECTORIES "${treesitter_cpp_SOURCE_DIR}/src")
+set_target_properties(treesitter_cpp_static PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
 if(NOT MSVC)
   target_compile_definitions(treesitter_cpp_static PRIVATE _POSIX_C_SOURCE=200112L _DEFAULT_SOURCE)
 endif()
