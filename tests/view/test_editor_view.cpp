@@ -11,8 +11,8 @@ using editor::Selection;
 namespace {
 
 struct Fixture {
-    base::JobPool pool{1};
     base::Mailbox mailbox;
+    base::JobPool pool{1};
     std::shared_ptr<session::FileSession> file = session::FileSession::untitled({pool, mailbox}, 1);
     view::Style style{.theme = &settings::light_theme(),
                       .metrics = {.cell = 10, .line = 20, .baseline = 15, .size = 14, .scale = 1},

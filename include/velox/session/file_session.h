@@ -20,7 +20,7 @@
 
 namespace velox::session {
 
-/// 裏の仕事の頼み先と、結果の届け先。どの FileSession よりも長く生きる。
+/// 裏の仕事の頼み先と、結果の届け先。どの FileSession よりも長く生き、pool は mailbox より先に止める。
 struct Services {
     base::JobPool& pool;
     base::Mailbox& mailbox;

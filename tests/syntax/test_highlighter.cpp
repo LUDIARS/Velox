@@ -14,8 +14,8 @@ using namespace velox::syntax;
 namespace {
 
 struct Fixture {
-    base::JobPool pool{2};
     base::Mailbox mailbox;
+    base::JobPool pool{2};
     editor::Document document;
     Highlighter highlighter{pool, mailbox};
     std::string language = "C++";
