@@ -19,6 +19,7 @@ struct Fixture {
                       .rulers = {80}};
     view::EditorView view;
     scene::Scene scene;
+    view::Decoration decoration;
 
     explicit Fixture(std::string_view text) {
         file->document().edit(0, 0, text);
@@ -28,7 +29,7 @@ struct Fixture {
     void draw(const view::Preedit& preedit = {}) {
         scene.reset(1000, 400, {});
         view.arrange({0, 0, 1000, 400}, style, *file);
-        view.draw(scene, style, *file, preedit, true);
+        view.draw(scene, style, *file, preedit, decoration, true);
     }
     /// 本文の範囲にある文字を、置いた順に並べる。
     [[nodiscard]] std::u32string shown() const {
@@ -77,6 +78,20 @@ LAPILLI_TEST("変換中の文字は本文を変えずに、カーソルの位置
                item.rect.y >= fixture.view.text_area().y;
     });
     LAPILLI_CHECK_EQ(lines, 2);
+}
+
+LAPILLI_TEST("検索の一致は、見えている段に分けて塗る") {
+    Fixture fixture("ab ab\nab");
+    fixture.file->document().select({3, 5});
+    fixture.decoration.marks = {{0, 2, false}, {3, 5, true}, {6, 8, false}};
+    fixture.draw();
+    const auto count = [&](scene::Color color) {
+        return std::ranges::count_if(fixture.scene.items(),
+                                     [&](const scene::Item& item) { return item.color == color; });
+    };
+    LAPILLI_CHECK_EQ(count(fixture.style.theme->match), 2);
+    LAPILLI_CHECK_EQ(count(fixture.style.theme->current_match), 1);
+    LAPILLI_CHECK_EQ(count(fixture.style.theme->selection), 0);
 }
 
 LAPILLI_TEST("行番号は、数え終わる前でも近くなら正しく、相対にもできる") {

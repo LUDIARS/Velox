@@ -53,23 +53,46 @@ void App::finish_composition() {
     preedit_ = {};
 }
 
-void App::on_key(const platform::KeyPress& press) {
-    if (palette_.is_open()) {
-        const bool plain = !press.modifiers.control && !press.modifiers.alt;
-        if (plain && palette_.key(press.key)) return;
-        // 入力欄での編集は Tela に任せる。貼り付けだけはクリップボードが要るのでここで行う。
-        if (press.modifiers.control && press.key == Key::V) {
-            panel_.text(window_.clipboard());
-            return;
-        }
-        if (panel_.key(press.key, press.modifiers) || plain) return;
+bool App::on_field_key(const platform::KeyPress& press) {
+    const bool palette = palette_.is_open();
+    const bool plain = !press.modifiers.control && !press.modifiers.alt;
+    if (palette && plain && palette_.key(press.key)) return true;
+    if (!palette && plain && press.key == Key::Enter) {
+        step_find(!press.modifiers.shift);
+        return true;
     }
+    if (!palette && plain && press.key == Key::Escape) {
+        find_.close();
+        return true;
+    }
+    // クリップボードは Tela の外にあるので、ここで行う。
+    if (press.modifiers.control && !press.modifiers.alt) {
+        if (press.key == Key::V) {
+            panel_.text(window_.clipboard());
+            return true;
+        }
+        if (press.key == Key::C || press.key == Key::X) {
+            const std::string selected = panel_.selected_text();
+            if (!selected.empty()) window_.set_clipboard(selected);
+            if (press.key == Key::X && !selected.empty()) panel_.key(Key::Delete, {});
+            return true;
+        }
+    }
+    if (panel_.key(press.key, press.modifiers) || plain)
+        return !(plain && press.key >= Key::F1 && press.key <= Key::F12);
+    // 取り消しなど、本文を書き換える操作は入力欄からは行わない。
+    const auto command = appearance_.settings().keys.find({press.key, press.modifiers});
+    return command && settings::info(*command).id.starts_with("edit.");
+}
+
+void App::on_key(const platform::KeyPress& press) {
+    if (panel_.has_focus() && on_field_key(press)) return;
     if (const auto command = appearance_.settings().keys.find({press.key, press.modifiers})) {
         if (palette_.is_open()) palette_.close();
         execute(*command);
         return;
     }
-    if (palette_.is_open()) return;
+    if (panel_.has_focus()) return;
     auto& active = file();
     if (press.modifiers.alt) return;
     if (const auto motion = motion_of(press.key, press.modifiers.control)) {
@@ -87,7 +110,10 @@ void App::on_key(const platform::KeyPress& press) {
     if (press.key == Key::Escape) {
         const auto head = active.document().selection().head;
         active.document().select(editor::Selection::caret(head));
-        if (notice_ && notice_->buttons.size() == 1) notice_.reset();
+        if (notice_ && notice_->buttons.size() == 1)
+            notice_.reset();
+        else
+            find_.close();
         return;
     }
     if (!active.complete()) return;
@@ -110,7 +136,7 @@ void App::on_key(const platform::KeyPress& press) {
 
 void App::on_text(const std::string& text) {
     preedit_ = {};
-    if (palette_.is_open()) {
+    if (panel_.has_focus()) {
         panel_.text(text);
         return;
     }
@@ -120,7 +146,7 @@ void App::on_text(const std::string& text) {
 }
 
 void App::on_composition(const platform::Composition& composition) {
-    if (preedit_.text.empty() && !composition.text.empty() && !palette_.is_open()) {
+    if (preedit_.text.empty() && !composition.text.empty() && !panel_.has_focus()) {
         auto& active = file();
         if (!active.complete()) return;
         // 変換を始めたら、選んでいた文字は置き換えられる。

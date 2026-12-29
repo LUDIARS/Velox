@@ -24,6 +24,12 @@ FetchContent_Declare(tracy GIT_REPOSITORY https://github.com/wolfpld/tracy.git
 FetchContent_Declare(tomlplusplus GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
   GIT_TAG 30172438cee64926dc41fdd9c11fb3ba5b2ba9de EXCLUDE_FROM_ALL SYSTEM)
 
+# 正規表現。RE2 (2023-03-01、abseil に依存しない最後の版) を既定にし、先読みなどは PCRE2 (10.50) で補う。
+FetchContent_Declare(re2 GIT_REPOSITORY https://github.com/google/re2.git
+  GIT_TAG 3a8436ac436124a57a4e22d5c8713a2d42b381d7 EXCLUDE_FROM_ALL SYSTEM)
+FetchContent_Declare(pcre2 GIT_REPOSITORY https://github.com/PCRE2Project/pcre2.git
+  GIT_TAG 0553d50c83f3862d5100518110f83ff7f7fe3e49 EXCLUDE_FROM_ALL SYSTEM)
+
 # ウィンドウと入力 (SDL 3.4.22)。Windows では使わない。
 FetchContent_Declare(sdl GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
   GIT_TAG 4efb4a0d95e8187a77f2574d197e6843e483c5bf GIT_SHALLOW OFF EXCLUDE_FROM_ALL SYSTEM)
@@ -39,7 +45,12 @@ set(LAPILLI_NATIVE_ONE_SHOT OFF CACHE BOOL "" FORCE)
 set(LAPILLI_NATIVE_NET OFF CACHE BOOL "" FORCE)
 set(LAPILLI_NATIVE_TESTS OFF CACHE BOOL "" FORCE)
 set(BUILD_TESTING OFF CACHE BOOL "取り込む部品のテストを登録しない" FORCE)
-FetchContent_MakeAvailable(lapilli tomlplusplus tracy tela)
+set(RE2_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(PCRE2_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(PCRE2_BUILD_PCRE2GREP OFF CACHE BOOL "" FORCE)
+set(PCRE2_SHOW_REPORT OFF CACHE BOOL "" FORCE)
+set(PCRE2_SUPPORT_JIT ON CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(lapilli tomlplusplus tracy tela re2 pcre2)
 
 if(VELOX_BUILD_APP)
   find_package(Vulkan REQUIRED COMPONENTS glslc)

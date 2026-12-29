@@ -212,6 +212,20 @@ void Panel::focus(const std::string& id) { impl_->runtime.focus(id); }
 void Panel::blur() { impl_->runtime.blur(); }
 bool Panel::has_focus() const noexcept { return !impl_->runtime.focused().empty(); }
 
+const std::string& Panel::focused() const noexcept { return impl_->runtime.focused(); }
+
+std::string Panel::selected_text() const {
+    const auto& id = impl_->runtime.focused();
+    const auto* const state = impl_->runtime.state(id);
+    if (state == nullptr) return {};
+    for (const auto& placed : impl_->runtime.elements()) {
+        if (placed.element.id != id) continue;
+        const auto [begin, end] = std::minmax(state->caret, state->anchor);
+        return placed.element.value.text.substr(begin, end - begin);
+    }
+    return {};
+}
+
 std::size_t Panel::field_caret() const {
     const auto* const state = impl_->runtime.state(impl_->runtime.focused());
     return state != nullptr ? state->caret : 0;

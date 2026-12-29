@@ -43,13 +43,27 @@ struct Preedit {
     std::vector<Clause> clauses;
 };
 
+/// 本文の上に付ける印。検索の一致に使う。
+struct Mark {
+    std::size_t begin = 0, end = 0;
+    bool current = false;
+};
+/// 本文に重ねて描くもの。
+struct Decoration {
+    std::vector<Mark> marks;  // 位置の順
+    std::vector<float> ticks; // スクロールバーに出す印の位置 (本文の中の割合)
+};
+
 /// Thread-safety: main-thread-only
 class EditorView {
 public:
     /// area に収まる段と桁を決め、file の見える範囲を合わせる。draw と hit の前に呼ぶ。
     void arrange(const scene::Rect& area, const Style& style, session::FileSession& file);
     void draw(scene::Scene& scene, const Style& style, const session::FileSession& file,
-              const Preedit& preedit, bool show_caret);
+              const Preedit& preedit, const Decoration& decoration, bool show_caret);
+    /// 見えている本文の範囲。arrange の後に使う。
+    [[nodiscard]] std::pair<std::size_t, std::size_t> visible_range(
+        const session::FileSession& file) const;
 
     [[nodiscard]] const scene::Rect& text_area() const noexcept { return text_; }
     [[nodiscard]] const scene::Rect& scrollbar_area() const noexcept { return scrollbar_; }

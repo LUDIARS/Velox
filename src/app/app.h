@@ -2,6 +2,7 @@
 // アプリ全体。ウィンドウの出来事を操作に直し、変わったときだけ 1 フレーム描く。
 #pragma once
 #include "appearance.h"
+#include "find.h"
 #include "options.h"
 #include "velox/base/jobs.h"
 #include "velox/platform/window.h"
@@ -10,6 +11,7 @@
 #include "velox/session/file_session.h"
 #include "velox/settings/command.h"
 #include "velox/ui/chrome.h"
+#include "velox/ui/find_bar.h"
 #include "velox/ui/palette.h"
 #include "velox/ui/panel.h"
 #include "velox/view/editor_view.h"
@@ -79,11 +81,18 @@ private:
     void open_line_ending_palette();
     void open_line_prompt();
     void go_to(const std::string& query, bool finish);
+    void open_find(bool replacing);
+    void open_pattern_palette();
+    void step_find(bool forward);
+    void change_query(const std::function<void(search::Query&)>& change);
+    [[nodiscard]] ui::FindBar find_bar();
     [[nodiscard]] editor::Style typing_style() const;
     void edited();
 
     // input.cpp
     void on_key(const platform::KeyPress& press);
+    /// 入力欄に焦点があるときのキー。使ったら true。
+    bool on_field_key(const platform::KeyPress& press);
     void on_text(const std::string& text);
     void on_composition(const platform::Composition& composition);
     void on_pointer(const platform::PointerButton& event);
@@ -111,6 +120,8 @@ private:
     view::EditorView view_;
     ui::Panel panel_;
     ui::Palette palette_;
+    Find find_{services_};
+    std::string wanted_focus_; // 次の宣言のあとで焦点を当てる入力欄
     std::optional<ui::Notice> notice_;
     view::Preedit preedit_;
     std::vector<std::function<void()>> deferred_; // 部品の操作は、Tela の処理が終わってから行う
@@ -130,6 +141,7 @@ private:
     bool checking_settings_ = false;
     bool dirty_ = true;
     bool quit_ = false;
+    bool replacing_ = false; // 検索の帯に、置換の欄も出す
     std::string failure_;
     bool validation_ = false;
     bool vsync_ = false;

@@ -17,7 +17,8 @@ struct Theme {
     scene::Color current_line;  // カーソルのある行の背景
     scene::Color active_number; // カーソルのある行の番号
     scene::Color selection, caret;
-    scene::Color ruler; // 桁の縦線
+    scene::Color match, current_match; // 検索の一致と、選んでいる一致
+    scene::Color ruler;                // 桁の縦線
     scene::Color scrollbar;
     scene::Color composition;                // 変換中の文字の下線
     scene::Color panel, panel_border, field; // タブ、状態の行、コマンドの一覧

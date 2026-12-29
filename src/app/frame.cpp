@@ -1,6 +1,7 @@
 // Domain: application
 // 1 フレームの組み立て。
 #include "app.h"
+#include "text_format.h"
 #include "velox/base/wide.h"
 
 #include <algorithm>
@@ -8,20 +9,6 @@
 #include <utility>
 
 namespace velox::app {
-namespace {
-
-/// 1234567 を 1,234,567 と書く。
-std::string grouped(std::size_t value) {
-    std::string out = std::to_string(value);
-    for (std::size_t at = out.size(); at > 3;) {
-        at -= 3;
-        out.insert(at, 1, ',');
-    }
-    return out;
-}
-
-} // namespace
-
 std::string App::position_text() {
     const auto& document = file().document();
     const auto& text = document.text();
@@ -75,15 +62,68 @@ ui::Chrome App::chrome() {
     return chrome;
 }
 
+ui::FindBar App::find_bar() {
+    const auto later = [this](auto action) {
+        return [this, action] { deferred_.emplace_back(action); };
+    };
+    const auto& query = find_.query();
+    ui::FindBar bar;
+    bar.query = query.text;
+    bar.replacement = find_.replacement;
+    bar.status = find_.status(file());
+    bar.failed = find_.failed();
+    bar.replacing = replacing_;
+    bar.match_case = query.match_case;
+    bar.whole_word = query.whole_word;
+    bar.regex = query.regex;
+    bar.on_query = [this](const std::string& text) {
+        change_query([&](search::Query& changed) { changed.text = text; });
+    };
+    bar.on_replacement = [this](const std::string& text) { find_.replacement = text; };
+    bar.toggle_case = later([this] { execute(settings::Command::FindCase); });
+    bar.toggle_word = later([this] { execute(settings::Command::FindWord); });
+    bar.toggle_regex = later([this] { execute(settings::Command::FindRegex); });
+    bar.suggest = later([this] { open_pattern_palette(); });
+    bar.previous = later([this] { step_find(false); });
+    bar.next = later([this] { step_find(true); });
+    bar.close = later([this] { find_.close(); });
+    bar.replace_one = later([this] {
+        if (file().complete()) find_.replace_one(file());
+    });
+    bar.replace_all = later([this] {
+        if (!file().complete()) return;
+        find_.replace_all(files_[active_], [this](std::size_t count) {
+            show_notice(ui::Tone::Good, grouped(count) + " か所を置き換えました");
+        });
+    });
+    return bar;
+}
+
 void App::declare(const ui::Extent& extent, ui::Margins& margins) {
     tela::Document document;
     margins = ui::declare_chrome(document, chrome(), extent);
-    const bool in_field = palette_.is_open();
+    const bool palette = palette_.is_open();
+    if (find_.is_open()) {
+        auto bar = find_bar();
+        // 変換中の文字は、焦点のある欄のカーソルの位置に挟んで見せる。
+        if (!palette && !preedit_.text.empty()) {
+            const std::size_t caret = panel_.field_caret();
+            if (panel_.focused() == ui::FindBar::kQuery)
+                bar.query.insert(std::min(caret, bar.query.size()), preedit_.text);
+            if (panel_.focused() == ui::FindBar::kReplacement)
+                bar.replacement.insert(std::min(caret, bar.replacement.size()), preedit_.text);
+        }
+        margins.top += ui::declare_find_bar(document, bar, extent, margins.top);
+    }
     palette_.declare(document, extent,
-                     in_field ? std::string_view(preedit_.text) : std::string_view(),
+                     palette ? std::string_view(preedit_.text) : std::string_view(),
                      panel_.field_caret());
     panel_.declare(std::move(document));
-    if (in_field) panel_.focus(std::string(ui::Palette::kField));
+    if (palette)
+        panel_.focus(std::string(ui::Palette::kField));
+    else if (!wanted_focus_.empty())
+        panel_.focus(wanted_focus_);
+    wanted_focus_.clear();
 }
 
 std::expected<render::FrameReport, std::string> App::draw() {
@@ -91,6 +131,7 @@ std::expected<render::FrameReport, std::string> App::draw() {
     const auto [width, height] = window_.pixel_size();
     if (width == 0 || height == 0) return render::FrameReport{};
     auto& active = file();
+    find_.refresh(files_[active_]);
     const auto style = appearance_.style(active);
     const auto look = appearance_.look();
     panel_.arrange(width, height, look);
@@ -102,8 +143,13 @@ std::expected<render::FrameReport, std::string> App::draw() {
     const scene::Rect area{0, top, static_cast<float>(width),
                            std::max(0.0F, static_cast<float>(height) - top - bottom)};
     view_.arrange(area, style, active);
-    const bool in_field = palette_.is_open();
-    view_.draw(scene_, style, active, in_field ? view::Preedit{} : preedit_,
+    const bool in_field = panel_.has_focus();
+    view::Decoration decoration;
+    if (find_.is_open()) {
+        const auto [begin, end] = view_.visible_range(active);
+        decoration = {.marks = find_.marks(active, begin, end), .ticks = find_.ticks()};
+    }
+    view_.draw(scene_, style, active, in_field ? view::Preedit{} : preedit_, decoration,
                !in_field && focused_ && caret_shown_);
     panel_.draw(scene_);
     const auto caret = in_field ? panel_.caret() : view_.caret_area();
