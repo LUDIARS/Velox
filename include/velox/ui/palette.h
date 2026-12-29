@@ -32,6 +32,8 @@ public:
         std::function<void(const std::string& query)> changed;
         /// 候補は呼び出し側が絞る。changed のあとで show に渡したものを、そのままの順で出す。
         bool filtered = false;
+        /// 打った文字を隠す。鍵を入れるとき。
+        bool secret = false;
     };
 
     void open(Request request);

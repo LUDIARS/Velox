@@ -3,11 +3,14 @@
 使い方: xvfb-run -a python3 tests/ui_smoke.py build/verify/bin/velox  (xdotool が要る)
 """
 
+import os
 import pathlib
 import subprocess
 import sys
 import tempfile
 import time
+
+import fake_ai
 
 
 def tool(*args):
@@ -30,8 +33,12 @@ def main():
         path = pathlib.Path(folder) / "typed.txt"
         path.write_text("one\ntwo\nthree\nfour\n")
         settings = pathlib.Path(folder) / "settings.toml"
-        settings.write_text("")
-        app = subprocess.Popen([sys.argv[1], str(path), "--settings", str(settings)])
+        settings.write_text(f'[ai]\nurl = "{fake_ai.start()}"\n')
+        (pathlib.Path(folder) / ".git").mkdir()  # プロジェクトとして開かれるようにする
+        environment = os.environ | {"ANTHROPIC_API_KEY": "test"}
+        app = subprocess.Popen(
+            [sys.argv[1], str(path), "--settings", str(settings)], env=environment
+        )
         try:
             window = wait("ウィンドウ", lambda: tool("search", "--pid", str(app.pid)))[-1]
             time.sleep(1)
@@ -48,6 +55,15 @@ def main():
                 "開いたばかりの窓に打った文字が抜けず、閉じたあとは本文に入る",
                 ["ctrl+g", "4", "colon", "3", "Return", "X", "Y"],
                 "abcdefghone\ntwo\nthree\nfoXYur\n",
+            )
+            tool("key", "--delay", "0", "--window", window, "ctrl+l", *"abc", "Return")
+            time.sleep(2)
+            tool("key", "--delay", "0", "--window", window, "ctrl+shift+Return")
+            time.sleep(0.5)
+            expect(
+                "AI の提案を採用すると、開いている本文に入る",
+                ["ctrl+Tab"],
+                "abcdefghone\ntwo\nTHREE\nfoXYur\n",
             )
         finally:
             app.kill()

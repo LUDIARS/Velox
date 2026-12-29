@@ -56,6 +56,16 @@ void App::finish_composition() {
 bool App::on_field_key(const platform::KeyPress& press) {
     const bool palette = palette_.is_open();
     const bool plain = !press.modifiers.control && !press.modifiers.alt;
+    if (!palette && plain && panel_.focused() == ui::SideBar::kInput) {
+        if (press.key == Key::Enter) {
+            send_chat();
+            return true;
+        }
+        if (press.key == Key::Escape) {
+            panel_.blur(); // 欄は残したまま、本文に戻る
+            return true;
+        }
+    }
     if (palette && plain && palette_.key(press.key)) return true;
     if (!palette && plain && press.key == Key::Enter) {
         step_find(!press.modifiers.shift);
@@ -87,6 +97,10 @@ bool App::on_field_key(const platform::KeyPress& press) {
 
 void App::on_key(const platform::KeyPress& press) {
     if (panel_.has_focus() && on_field_key(press)) return;
+    if (side_.focused && on_side_key(press)) return;
+    if (press.key == Key::Tab && !press.modifiers.shift && !press.modifiers.control &&
+        accept_ghost())
+        return;
     if (const auto command = appearance_.settings().keys.find({press.key, press.modifiers})) {
         if (palette_.is_open()) palette_.close();
         execute(*command);
@@ -105,6 +119,10 @@ void App::on_key(const platform::KeyPress& press) {
         cursor_.move(active, *motion, press.modifiers.shift);
         blink_from_ = base::Clock::now();
         caret_shown_ = true;
+        return;
+    }
+    if (press.key == Key::Escape && !ghost_.text.empty() && ghost_fresh()) {
+        ghost_.text.clear();
         return;
     }
     if (press.key == Key::Escape) {
@@ -145,6 +163,13 @@ void App::on_text(const std::string& text) {
         panel_.text(text);
         return;
     }
+    if (side_.focused) {
+        // 会話の文字は書き換えられないので、打った文字は入力欄に続ける。
+        side_.focused = false;
+        side_.input += text;
+        wanted_focus_ = ui::SideBar::kInput;
+        return;
+    }
     if (!file().complete()) return;
     editor::type_text(file().document(), text);
     edited();
@@ -180,8 +205,14 @@ void App::on_pointer(const platform::PointerButton& event) {
     drag_x_ = event.x;
     drag_y_ = event.y;
     if (!event.pressed) {
-        if (std::exchange(drag_, Drag::None) == Drag::Panel)
-            panel_.pointer(ui::Panel::Pointer::Up, event.x, event.y);
+        const Drag ended = std::exchange(drag_, Drag::None);
+        if (ended == Drag::Side && side_.log().document().selection().empty())
+            if (const auto link = side_.link_at(side_.log().document().selection().head)) {
+                side_.focused = false;
+                remember_place();
+                jump(link->first, link->second - 1, 0);
+            }
+        if (ended == Drag::Panel) panel_.pointer(ui::Panel::Pointer::Up, event.x, event.y);
         return;
     }
     finish_composition();
@@ -190,6 +221,8 @@ void App::on_pointer(const platform::PointerButton& event) {
         return;
     }
     if (palette_.is_open()) palette_.close();
+    if (on_side_pointer(event)) return;
+    side_.focused = false;
     auto& active = file();
     auto& document = active.document();
     const auto& text = document.text();
@@ -231,7 +264,71 @@ void App::on_pointer(const platform::PointerButton& event) {
     caret_shown_ = true;
 }
 
+bool App::on_side_pointer(const platform::PointerButton& event) {
+    if (!side_.open || event.x < side_left_) return false;
+    side_.focused = true;
+    auto& log = side_.log();
+    if (inside(side_.view.scrollbar_area(), event.x, event.y)) {
+        log.viewport().jump(
+            log.document().text(),
+            side_.view.fraction_at(log, event.y - side_.view.thumb(log).height / 2));
+        return true;
+    }
+    if (!inside(side_.view.text_area(), event.x, event.y)) return true;
+    const std::size_t at = side_.view.hit(appearance_.style(log), log, event.x, event.y);
+    drag_ = Drag::Side;
+    drag_clicks_ = event.clicks;
+    drag_origin_ = unit_at(log.document().text(), at, event.clicks);
+    log.document().select(drag_origin_);
+    return true;
+}
+
+bool App::on_side_key(const platform::KeyPress& press) {
+    auto& document = side_.log().document();
+    const bool control = press.modifiers.control && !press.modifiers.alt;
+    if (control && press.key == Key::C) {
+        const auto selection = document.selection();
+        if (!selection.empty())
+            window_.set_clipboard(document.text().slice(selection.begin(), selection.end()));
+        return true;
+    }
+    if (control && press.key == Key::A) {
+        document.select({0, document.text().size()});
+        return true;
+    }
+    if (press.key == Key::Escape) {
+        side_.focused = false;
+        return true;
+    }
+    if (press.key == Key::PageUp || press.key == Key::PageDown || press.key == Key::Up ||
+        press.key == Key::Down) {
+        const bool page = press.key == Key::PageUp || press.key == Key::PageDown;
+        const bool up = press.key == Key::PageUp || press.key == Key::Up;
+        auto& viewport = side_.log().viewport();
+        const int rows = page ? std::max(viewport.row_count() - 2, 1) : 1;
+        viewport.scroll(document.text(), up ? -rows : rows);
+        return true;
+    }
+    return false;
+}
+
 void App::drag_to(float x, float y) {
+    if (drag_ == Drag::Side) {
+        auto& log = side_.log();
+        const auto& area = side_.view.text_area();
+        const auto line = appearance_.style(log).metrics.line;
+        if (y < area.y) log.viewport().scroll(log.document().text(), -1);
+        if (y > area.y + area.height) log.viewport().scroll(log.document().text(), 1);
+        const float inner = std::clamp(y, area.y, area.y + std::max(0.0F, area.height - line / 2));
+        const std::size_t at = side_.view.hit(appearance_.style(log), log, x, inner);
+        const auto unit = unit_at(log.document().text(), at, drag_clicks_);
+        log.document().select(unit.begin() < drag_origin_.begin()
+                                  ? editor::Selection{drag_origin_.end(), unit.begin()}
+                                  : editor::Selection{drag_origin_.begin(),
+                                                      std::max(unit.end(), drag_origin_.end())});
+        dirty_ = true;
+        return;
+    }
     auto& active = file();
     if (drag_ == Drag::Scrollbar) {
         active.viewport().jump(active.document().text(),
@@ -265,16 +362,16 @@ void App::drag_to(float x, float y) {
 void App::on_move(const platform::PointerMove& event) {
     drag_x_ = event.x;
     drag_y_ = event.y;
-    if (drag_ == Drag::Text || drag_ == Drag::Scrollbar) {
+    if (drag_ == Drag::Text || drag_ == Drag::Scrollbar || drag_ == Drag::Side) {
         if (!input_at_) input_at_ = base::Clock::now();
         drag_to(event.x, event.y);
         return;
     }
     const bool on_panel = panel_.pointer(ui::Panel::Pointer::Move, event.x, event.y);
     if (drag_ == Drag::Panel) dirty_ = true;
-    window_.set_cursor(!on_panel && inside(view_.text_area(), event.x, event.y)
-                           ? platform::Cursor::Text
-                           : platform::Cursor::Arrow);
+    const bool on_text = inside(view_.text_area(), event.x, event.y) ||
+                         (side_.open && inside(side_.view.text_area(), event.x, event.y));
+    window_.set_cursor(!on_panel && on_text ? platform::Cursor::Text : platform::Cursor::Arrow);
 }
 
 void App::on_wheel(const platform::Wheel& event) {
@@ -286,7 +383,7 @@ void App::on_wheel(const platform::Wheel& event) {
         palette_.key(event.y > 0 ? Key::Up : Key::Down);
         return;
     }
-    auto& active = file();
+    auto& active = side_.open && drag_x_ >= side_left_ ? side_.log() : file();
     const auto lines = static_cast<float>(appearance_.settings().scroll_lines);
     const float sideways = event.modifiers.shift ? event.y : -event.x;
     if (sideways != 0) active.viewport().scroll_columns(static_cast<int>(-sideways * lines * 2));

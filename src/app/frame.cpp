@@ -44,6 +44,8 @@ ui::Chrome App::chrome() {
     const std::string path =
         project_.is_results(active)
             ? std::string("Ctrl+Enter かダブルクリックで開く。直して Ctrl+S で元のファイルに反映")
+        : review_.is_review(active) ? "採用していないまとまり: " + grouped(review_.waiting()) +
+                                          "。採用しても、保存するまでファイルは変わりません"
         : active.path().empty() ? std::string("まだ保存していません")
                                 : base::path_to_utf8(active.path());
     chrome.left.push_back({active.saving() ? "保存しています: " + path : path, {}});
@@ -112,7 +114,29 @@ ui::FindBar App::find_bar() {
     return bar;
 }
 
-void App::declare(const ui::Extent& extent, ui::Margins& margins) {
+float App::side_width(float window) { return std::clamp(window * 0.4F, 200.0F, 700.0F); }
+
+void App::draw_side(const view::Style& style, const ui::Margins& margins, float width, float height,
+                    float scale) {
+    auto look = style;
+    look.wrap = true;
+    look.current_line = false;
+    look.line_numbers = false;
+    look.show_ruler = false;
+    look.rulers.clear();
+    const float top = std::round(margins.top * scale);
+    const float bottom = std::round(margins.bottom * scale);
+    side_.view.arrange({side_left_, top, width - side_left_, std::max(0.0F, height - top - bottom)},
+                       look, side_.log());
+    view::Decoration decoration;
+    decoration.colors = side_.colors();
+    side_.view.draw(scene_, look, side_.log(), {}, decoration, false);
+    scene_.fill(
+        {side_left_, top, std::max(1.0F, std::round(scale)), std::max(0.0F, height - top - bottom)},
+        style.theme->panel_border);
+}
+
+void App::declare(const ui::Extent& extent, ui::Margins& margins, ui::Margins& side_margins) {
     tela::Document document;
     margins = ui::declare_chrome(document, chrome(), extent);
     const bool palette = palette_.is_open();
@@ -128,6 +152,15 @@ void App::declare(const ui::Extent& extent, ui::Margins& margins) {
         }
         margins.top += ui::declare_find_bar(document, bar, extent, margins.top);
     }
+    if (side_.open) {
+        auto bar = side_bar();
+        if (!palette && !preedit_.text.empty() && panel_.focused() == ui::SideBar::kInput)
+            bar.input.insert(std::min(panel_.field_caret(), bar.input.size()), preedit_.text);
+        const float width = side_width(extent.width);
+        side_margins = ui::declare_side_bar(document, bar, extent, width, margins);
+        side_margins.top += margins.top;
+        side_margins.bottom += margins.bottom;
+    }
     palette_.declare(document, extent,
                      palette ? std::string_view(preedit_.text) : std::string_view(),
                      panel_.field_caret());
@@ -141,11 +174,12 @@ void App::declare(const ui::Extent& extent, ui::Margins& margins) {
 }
 
 void App::refresh_panel() {
-    const bool fields =
-        panel_.has_focus() || palette_.is_open() || find_.is_open() || !wanted_focus_.empty();
+    const bool fields = panel_.has_focus() || palette_.is_open() || find_.is_open() || side_.open ||
+                        !wanted_focus_.empty();
     if (std::exchange(panel_stale_, true) && fields) {
         ui::Margins ignored;
-        declare(extent(), ignored);
+        ui::Margins side_ignored;
+        declare(extent(), ignored, side_ignored);
         panel_stale_ = true;
     }
 }
@@ -160,11 +194,15 @@ std::expected<render::FrameReport, std::string> App::draw() {
     const auto look = appearance_.look();
     panel_.arrange(width, height, look);
     ui::Margins margins;
-    declare(extent(), margins);
+    ui::Margins side_margins;
+    declare(extent(), margins, side_margins);
     const float top = std::round(margins.top * look.scale);
     const float bottom = std::round(margins.bottom * look.scale);
     scene_.reset(static_cast<float>(width), static_cast<float>(height), style.theme->background);
-    const scene::Rect area{0, top, static_cast<float>(width),
+    side_left_ = static_cast<float>(width);
+    if (side_.open)
+        side_left_ -= std::round(side_width(static_cast<float>(width) / look.scale) * look.scale);
+    const scene::Rect area{0, top, side_left_,
                            std::max(0.0F, static_cast<float>(height) - top - bottom)};
     view_.arrange(area, style, active);
     const bool in_field = panel_.has_focus();
@@ -181,8 +219,16 @@ std::expected<render::FrameReport, std::string> App::draw() {
     if (!project_.is_results(active))
         decoration.colors =
             colors_.spans(files_[active_], appearance_.language(active), {begin, end});
+    if (review_.is_review(active)) {
+        decoration.colors = review_.colors();
+        decoration.bands = review_.bands();
+    }
+    if (ghost_fresh()) decoration.ghost.text = ghost_.text;
     view_.draw(scene_, style, active, in_field ? view::Preedit{} : preedit_, decoration,
-               !in_field && focused_ && caret_shown_);
+               !in_field && !side_.focused && focused_ && caret_shown_);
+    if (side_.open)
+        draw_side(style, side_margins, static_cast<float>(width), static_cast<float>(height),
+                  look.scale);
     panel_.draw(scene_);
     const auto caret = in_field ? panel_.caret() : view_.caret_area();
     window_.set_text_area(platform::TextArea{caret.x, caret.y, caret.width, caret.height});

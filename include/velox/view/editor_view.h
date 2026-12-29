@@ -7,8 +7,10 @@
 #include "velox/settings/theme.h"
 #include "velox/syntax/token.h"
 
+#include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -29,6 +31,7 @@ struct Style {
     bool line_numbers = true;
     bool relative_numbers = false; // カーソルの行からの差を出す
     bool show_ruler = true;
+    bool current_line = true; // カーソルの段に色を敷く
     std::vector<int> rulers;
     bool wrap = false;
     int tab_width = 4;
@@ -50,11 +53,24 @@ struct Mark {
     std::size_t begin = 0, end = 0;
     bool current = false;
 };
+/// 行の全体に敷く色。差分に使う。
+struct Band {
+    enum class Kind : std::uint8_t { None, Added, Removed };
+    std::size_t begin = 0, end = 0; // 位置の順で、重ならない
+    Kind kind = Kind::None;
+};
+/// カーソルの所に薄く出す、まだ本文に無い文字。
+struct Ghost {
+    std::string text;
+    explicit operator bool() const noexcept { return !text.empty(); }
+};
 /// 本文に重ねて描くもの。
 struct Decoration {
     std::vector<Mark> marks;          // 位置の順
     std::vector<syntax::Span> colors; // 文字の色。位置の順で、重ならない
-    std::vector<float> ticks;         // スクロールバーに出す印の位置 (本文の中の割合)
+    std::vector<Band> bands;
+    Ghost ghost;
+    std::vector<float> ticks; // スクロールバーに出す印の位置 (本文の中の割合)
 };
 
 /// Thread-safety: main-thread-only
@@ -87,6 +103,8 @@ private:
     void draw_numbers(scene::Scene& scene, const Style& style, const session::FileSession& file,
                       const text::Text& text, std::size_t caret,
                       std::optional<std::size_t> caret_row);
+    void draw_ghost(scene::Scene& scene, const Style& style, std::string_view text, float x,
+                    float y, float left) const;
     void draw_row(scene::Scene& scene, const Style& style, const text::Text& text,
                   const layout::Row& row, float y, const layout::Options& options, int left,
                   std::span<const syntax::Span> colors);

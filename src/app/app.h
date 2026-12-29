@@ -2,10 +2,13 @@
 // アプリ全体。ウィンドウの出来事を操作に直し、変わったときだけ 1 フレーム描く。
 #pragma once
 #include "appearance.h"
+#include "assistant.h"
 #include "colors.h"
 #include "find.h"
 #include "options.h"
 #include "project.h"
+#include "review.h"
+#include "side.h"
 #include "symbols.h"
 #include "velox/base/jobs.h"
 #include "velox/platform/window.h"
@@ -17,8 +20,10 @@
 #include "velox/ui/find_bar.h"
 #include "velox/ui/palette.h"
 #include "velox/ui/panel.h"
+#include "velox/ui/side_bar.h"
 #include "velox/view/editor_view.h"
 
+#include <chrono>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -63,7 +68,10 @@ private:
 
     // frame.cpp
     [[nodiscard]] ui::Chrome chrome();
-    void declare(const ui::Extent& extent, ui::Margins& margins);
+    void declare(const ui::Extent& extent, ui::Margins& margins, ui::Margins& side_margins);
+    [[nodiscard]] static float side_width(float window);
+    void draw_side(const view::Style& style, const ui::Margins& margins, float width, float height,
+                   float scale);
     /// 1 フレームに入力がいくつも届いたとき、前の入力で変わった部品を、次の入力の前に並べ直す。
     /// 並べ直さないと、入力欄は古い値に文字を足し、閉じた欄や開いたばかりの欄にも合わない。
     void refresh_panel();
@@ -115,7 +123,37 @@ private:
     [[nodiscard]] editor::Style typing_style() const;
     void edited();
 
+    // ai_commands.cpp
+    /// AI を使えるか。使えなければ、鍵や許しを求め、済んだら then をする。
+    bool ai_ready(std::function<void()> then);
+    void ask_key(std::function<void()> then);
+    [[nodiscard]] ai::Workspace workspace() const;
+    /// 選択か検索の結果を、次の頼みと一緒に渡すものにする。
+    void attach_selection();
+    void attach_results();
+    void open_chat();
+    void send_chat();
+    [[nodiscard]] ui::SideBar side_bar();
+    void show_review(std::string title, std::vector<Proposal> proposals);
+    [[nodiscard]] std::shared_ptr<session::FileSession> open_for_review(const Proposal& proposal);
+    void adopt_review(bool all);
+    void step_review(bool forward);
+    [[nodiscard]] ai::Selected around(std::size_t begin, std::size_t end, std::size_t reach) const;
+    void rewrite_selection();
+    void suggest_patterns();
+    void try_patterns(const std::vector<ai::PatternIdea>& ideas);
+    void explain_pattern();
+    /// カーソルの所の続きを頼む。asked は、利用者が操作で求めたとき。
+    void request_completion(bool asked);
+    /// 出している候補が、今の本文とカーソルのものか。
+    [[nodiscard]] bool ghost_fresh() const;
+    bool accept_ghost();
+    void update_completion(base::Time now);
+
     // input.cpp
+    /// 会話の文字を選んでいるときのキー。使ったら true。
+    bool on_side_key(const platform::KeyPress& press);
+    bool on_side_pointer(const platform::PointerButton& event);
     void on_key(const platform::KeyPress& press);
     /// 入力欄に焦点があるときのキー。使ったら true。
     bool on_field_key(const platform::KeyPress& press);
@@ -127,7 +165,7 @@ private:
     void drag_to(float x, float y);
     void finish_composition();
 
-    enum class Drag : std::uint8_t { None, Text, Scrollbar, Panel };
+    enum class Drag : std::uint8_t { None, Text, Scrollbar, Panel, Side };
 
     // 裏の仕事は受信箱とウィンドウを使うので、プールを後に置いて先に止める。
     platform::Window window_;
@@ -151,6 +189,25 @@ private:
     Project project_{services_};
     Symbols symbols_{services_};
     History history_;
+    Review review_{services_};
+    Side side_{services_};
+    float side_left_ = 0; // 会話の欄の左端 (物理ピクセル)。開いていなければウィンドウの右端
+    Assistant assistant_; // スレッドがプールと受信箱を使うので、どちらよりも後に置く
+
+    struct GhostText {
+        std::weak_ptr<session::FileSession> file;
+        std::uint64_t version = 0;
+        std::size_t at = 0;
+        std::string text; // まだ届いていなければ空
+    };
+    struct Edited {
+        std::weak_ptr<session::FileSession> file;
+        std::uint64_t version = 0;
+    };
+    static constexpr std::chrono::milliseconds kCompletionDelay{150};
+    GhostText ghost_;
+    Edited completion_seen_;
+    std::optional<base::Time> completion_due_;      // 自動の候補を頼む時刻
     std::string include_;                           // プロジェクト全体の検索の対象
     bool find_project_ = false;                     // 検索の帯がプロジェクト全体用
     std::optional<search::Pattern> result_pattern_; // 結果の一覧で強調する式

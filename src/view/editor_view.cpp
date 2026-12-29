@@ -180,6 +180,26 @@ void EditorView::draw_row(Scene& scene, const Style& style, const Text& text,
     }
 }
 
+void EditorView::draw_ghost(Scene& scene, const Style& style, std::string_view text, float x,
+                            float y, float left) const {
+    const Metrics& m = style.metrics;
+    const auto& theme = *style.theme;
+    // 1 行目はカーソルに続けて、残りはすぐ下に重ねて出す。
+    for (bool first = true; !text.empty(); first = false) {
+        const std::size_t end = std::min(text.find('\n'), text.size());
+        std::string line(text.substr(0, end));
+        while (line.ends_with('\r')) line.pop_back();
+        for (std::size_t tab = 0; (tab = line.find('\t', tab)) != std::string::npos;)
+            line.replace(tab, 1, static_cast<std::size_t>(style.tab_width), ' ');
+        scene.fill(first ? Rect{x, y, static_cast<float>(scene::cells_in(line)) * m.cell, m.line}
+                         : Rect{text_.x, y, text_.width, m.line},
+                   first ? theme.background : theme.panel);
+        scene.text(line, first ? x : left, y + m.baseline, m.cell, m.size, theme.muted);
+        text.remove_prefix(std::min(end + 1, text.size()));
+        y += m.line;
+    }
+}
+
 void EditorView::draw(Scene& scene, const Style& style, const session::FileSession& file,
                       const Preedit& preedit, const Decoration& decoration, bool show_caret) {
     const Metrics& m = style.metrics;
@@ -214,7 +234,7 @@ void EditorView::draw(Scene& scene, const Style& style, const session::FileSessi
                   : 0;
 
     scene.push_clip(text_);
-    if (caret_row && selection.empty() && !composing)
+    if (style.current_line && caret_row && selection.empty() && !composing)
         scene.fill({text_.x, top + static_cast<float>(*caret_row) * m.line, text_.width, m.line},
                    theme.current_line);
     scene.pop_clip();
@@ -230,6 +250,13 @@ void EditorView::draw(Scene& scene, const Style& style, const session::FileSessi
     const bool on_mark = std::ranges::any_of(decoration.marks, &Mark::current);
     float y = top;
     for (const auto& row : rows_) {
+        for (const auto& band : decoration.bands) {
+            if (band.begin > row.end || band.end < row.begin) continue;
+            auto color = band.kind == Band::Kind::Added ? theme.good : theme.bad;
+            color.a = static_cast<std::uint8_t>(color.a / 6);
+            scene.fill({text_.x, y, text_.width, m.line}, color);
+            break;
+        }
         if (!composing)
             for (const auto& mark : decoration.marks) {
                 if (mark.begin >= row.end || mark.end <= row.begin) continue;
@@ -259,6 +286,9 @@ void EditorView::draw(Scene& scene, const Style& style, const session::FileSessi
             }
         y += m.line;
     }
+    if (caret_row && decoration.ghost && !composing)
+        draw_ghost(scene, style, decoration.ghost.text, x_of(caret_column),
+                   top + static_cast<float>(*caret_row) * m.line, x_of(0));
     if (caret_row) {
         caret_ = {std::round(x_of(caret_column)), top + static_cast<float>(*caret_row) * m.line,
                   std::max(1.0F, std::round(2 * m.scale)), m.line};

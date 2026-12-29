@@ -40,6 +40,7 @@ App::App(const Options& options, platform::Window window)
     : window_(std::move(window)),
       mailbox_(window_.waker()),
       appearance_(options.settings),
+      assistant_(services_, options.settings.parent_path() / "ai.state"),
       validation_(options.validation),
       vsync_(options.vsync) {}
 App::~App() = default;
@@ -87,6 +88,7 @@ void App::apply_settings() {
             extensions.insert(extensions.end(), language.extensions.begin(),
                               language.extensions.end());
     symbols_.set_extensions(std::move(extensions));
+    assistant_.configure(appearance_.settings().ai);
     dirty_ = true;
 }
 
@@ -182,6 +184,7 @@ void App::step(bool wait) {
         // 次に何かが変わる時刻まで待つ。カーソルの点滅、外での変更の確認、範囲を選んでいる間の自動スクロール。
         auto until =
             focused_ ? std::min(blink_from_ + kBlink, disk_checked_ + kDiskInterval) : now + 1h;
+        if (completion_due_) until = std::min(until, *completion_due_);
         if (drag_ == Drag::Text) until = std::min(until, now + 30ms);
         timeout = static_cast<int>(std::clamp<std::int64_t>(
             std::chrono::ceil<std::chrono::milliseconds>(until - now).count(), 0, 3'600'000));
@@ -198,6 +201,7 @@ void App::step(bool wait) {
         dirty_ = true;
     }
     watch_disk(after);
+    update_completion(after);
 }
 
 std::expected<void, std::string> App::run() {

@@ -33,4 +33,5 @@ Velox の実装中に見つかった、Pictor・Tela・Canalis・Lorica に足�
 |---|---|---|
 | Canalis | パイプラインだけを使うときも、構成に OpenSSL 3 が要り、Boost を取りに行く。通信を使わない構成を選べるとよい | OpenSSL を入れ、Boost には空のフォルダーを渡す |
 | Canalis | libc++ 19 以前でビルドできない（`std::from_chars` の `double` 版を使う） | Linux のビルドを clang-20 と libc++-20 に上げた |
+| Canalis | HTTP クライアントが応答を全部読んでから返し、途中で取り消せない。AI の答えを届いた分から見せられない | AI の通信は `net` に書いた（Windows は WinHTTP、Linux は libcurl） |
 | Canalis | グラフの保存先が Kuzu だけで、その Kuzu は開発が終わっている | 索引は Canalis の `JsonlRawSink` で JSONL に残し、探すときはメモリー上の表を使う |
