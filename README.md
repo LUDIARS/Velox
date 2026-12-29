@@ -4,7 +4,7 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 
 - 設計書: [docs/design.md](docs/design.md)（元の設計書ページ: https://claude.ai/artifact/31ooJRiSuKwsXGsWFaQqDg ）
 - 実装の手引き: [AGENTS.md](AGENTS.md)
-- 現在の段階: M2（ハイライトと検索）。プロジェクト解析と AI（M3）、プレビューと音声（M4）はこれからです。
+- 現在の段階: M3 の前半（プロジェクトの解析）。AI（M3 の後半）、プレビューと音声（M4）はこれからです。
 
 ## 目標
 
@@ -28,8 +28,9 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 - コードの色付け。最初の画面から簡易レキサーで色を付け、C++ は裏で作る構文木（tree-sitter）で型、関数、メンバー、名前空間を見分けます。10MB を超えるファイルでは見えている所の周りだけを解析します。C++ のほか、GLSL/HLSL、Python、Rust、TypeScript/JavaScript、Go、JSON、TOML、YAML、CMake に簡易レキサーの決まりがあり、設定で足せます。
 - ファイル内の検索と置換。大文字と小文字、単語の単位、正規表現（`$1` で置き換えに使える）を選べ、入力のたびに一致を数え直します。正規表現の誤りはその場で知らせ、よく使う形の候補も出します。
 - フォルダーを開いて、`.gitignore` を守りながら全体を検索。結果は 1 つのタブに並び、一致した行をそこで直して保存すると元のファイルに反映します。名前の一部でファイルを開くこともできます。
+- プロジェクトの解析。フォルダーを開くと裏で C++ の型、関数、変数、マクロの索引を作り、定義への移動、使っている所の検索、名前からの検索、フォルダーごとの役割をまとめた概要を出します。索引は残しておき、次に開いたときは変わったファイルだけを読み直します。名前と書かれた範囲で探すので、同じ名前の定義がいくつもあるときは一覧から選びます。
 
-主なショートカット: Ctrl+Shift+P で操作の一覧、Ctrl+F で検索、Ctrl+H で置換、F3 で次の一致、Ctrl+Shift+O でフォルダーを開く、Ctrl+Shift+F で全体から検索、F4 で次の結果、Ctrl+P で名前からファイルを開く、Ctrl+G で行へ移動、Ctrl+ホイールか Ctrl++ と Ctrl+- で文字の大きさ、Alt+↑↓ で行の移動、Alt+Z で折り返し。
+主なショートカット: Ctrl+Shift+P で操作の一覧、Ctrl+F で検索、Ctrl+H で置換、F3 で次の一致、Ctrl+Shift+O でフォルダーを開く、Ctrl+Shift+F で全体から検索、F4 で次の結果、Ctrl+P で名前からファイルを開く、F12 か Ctrl+クリックで定義へ移動、Shift+F12 で使っている所、Ctrl+T でプロジェクトの名前から、Ctrl+Shift+M でこのファイルの定義から移動、Alt+← と Alt+→ で移動の前後へ、Ctrl+G で行へ移動、Ctrl+ホイールか Ctrl++ と Ctrl+- で文字の大きさ、Alt+↑↓ で行の移動、Alt+Z で折り返し。
 
 ## 設定
 
@@ -45,7 +46,7 @@ Ctrl+, で設定ファイル（Windows は `%APPDATA%\Velox\settings.toml`、Lin
 
 ## ビルド
 
-x86-64（AVX2）、CMake 3.25 以上、Git、Python 3、Vulkan の開発用ファイルと glslc が要ります。依存ライブラリは初回の構成で、固定したコミットを取得します。手元のチェックアウトを使うときは `-DFETCHCONTENT_SOURCE_DIR_PICTOR=絶対パス` のように指定します。
+x86-64（AVX2）、CMake 3.25 以上、Git、Python 3、Vulkan の開発用ファイルと glslc、OpenSSL 3 の開発用ファイル（Canalis が構成のときに探します）が要ります。依存ライブラリは初回の構成で、固定したコミットを取得します。手元のチェックアウトを使うときは `-DFETCHCONTENT_SOURCE_DIR_PICTOR=絶対パス` のように指定します。
 
 **Windows:** Visual Studio 2026 18.12 以降（MSVC 19.52 以上）と Vulkan SDK。
 
@@ -56,7 +57,7 @@ ctest --preset windows
 build\windows\bin\Release\velox.exe ファイル
 ```
 
-**Linux:** clang-19 と libc++-19。必要なパッケージは `.github/workflows/ci.yml` にあります。
+**Linux:** clang-20 と libc++-20（Canalis が libc++ 20 の機能を使います）。必要なパッケージは `.github/workflows/ci.yml` にあります。
 
 ```sh
 cmake --preset release
@@ -77,6 +78,7 @@ build/release/bin/velox ファイル
 | `search` | 検索の式（文字列、RE2、PCRE2）と、並列の検索、置換 |
 | `project` | `.gitignore` を守ったファイルの一覧と、全体の検索 |
 | `syntax` | 簡易レキサー、tree-sitter の構文木、2 つを合わせた色付け |
+| `analysis` | プロジェクトの索引（Canalis のパイプライン）、定義の検索、概要 |
 | `session` | 開いている 1 つのファイル。読み込み、保存、外での変更 |
 | `settings` | 設定ファイル、色、操作の一覧、ショートカット |
 | `scene` | GPU を知らない「描くもの」の並び |

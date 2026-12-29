@@ -5,7 +5,7 @@
      "cacheVariables": {"CMAKE_EXPORT_COMPILE_COMMANDS": "ON"}},
     {"name": "clang", "hidden": true, "inherits": "base",
      "condition": {"type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows"},
-     "cacheVariables": {"CMAKE_CXX_COMPILER": "clang++-19", "CMAKE_C_COMPILER": "clang-19", "CMAKE_CXX_FLAGS": "-stdlib=libc++"}},
+     "cacheVariables": {"CMAKE_CXX_COMPILER": "clang++-20", "CMAKE_C_COMPILER": "clang-20", "CMAKE_CXX_FLAGS": "-stdlib=libc++"}},
     {"name": "ninja-dev", "displayName": "開発 (Clang, 最適化とデバッグ情報)", "inherits": "clang",
      "cacheVariables": {"CMAKE_BUILD_TYPE": "RelWithDebInfo"}},
     {"name": "release", "displayName": "配布と計測 (Clang)", "inherits": "clang",

@@ -14,7 +14,7 @@ include(cmake/VeloxDependencies.cmake)
 include(cmake/VeloxTargets.cmake)
 
 velox_add_module(base
-  SOURCES jobs.cpp log.cpp newline.cpp unicode.cpp wide.cpp
+  SOURCES fuzzy.cpp jobs.cpp log.cpp newline.cpp unicode.cpp wide.cpp
   PUBLIC Threads::Threads)
 if(WIN32)
   set(text_platform file_windows.cpp sjis_windows.cpp)
@@ -35,7 +35,7 @@ velox_add_module(editor
   SOURCES commands.cpp document.cpp motion.cpp
   PUBLIC velox_text PRIVATE Lorica::contracts)
 velox_add_module(syntax
-  SOURCES highlighter.cpp language.cpp lex_states.cpp lexer.cpp tree.cpp
+  SOURCES highlighter.cpp language.cpp lex_states.cpp lexer.cpp outline.cpp tree.cpp
   PUBLIC velox_editor PRIVATE treesitter_cpp_static)
 velox_add_module(settings
   SOURCES command.cpp keymap.cpp settings.cpp theme.cpp
@@ -46,6 +46,9 @@ velox_add_module(search
 velox_add_module(project
   SOURCES files.cpp grep.cpp ignore.cpp
   PUBLIC velox_search)
+velox_add_module(analysis
+  SOURCES cache.cpp index.cpp overview.cpp pipeline.cpp
+  PUBLIC velox_project velox_syntax PRIVATE canalis::runner canalis::save)
 velox_add_module(session
   SOURCES cursor.cpp file_session.cpp save.cpp
   PUBLIC velox_editor velox_layout PRIVATE Lorica::contracts)
@@ -76,8 +79,9 @@ if(VELOX_BUILD_APP)
     SOURCES ${window}
     PUBLIC velox_base PRIVATE ${window_libs})
   add_executable(velox src/app/app.cpp src/app/appearance.cpp src/app/bench.cpp src/app/commands.cpp src/app/files.cpp src/app/find.cpp
-    src/app/frame.cpp src/app/input.cpp src/app/main.cpp src/app/options.cpp src/app/project.cpp src/app/project_commands.cpp)
-  target_link_libraries(velox PRIVATE velox_project velox_syntax velox_platform velox_render velox_ui velox_view)
+    src/app/frame.cpp src/app/input.cpp src/app/main.cpp src/app/options.cpp src/app/navigate.cpp src/app/project.cpp
+    src/app/project_commands.cpp src/app/symbols.cpp)
+  target_link_libraries(velox PRIVATE velox_analysis velox_platform velox_render velox_ui velox_view)
   if(WIN32)
     # コンソールの窓を出さない。引数は wmain で UTF-16 のまま受け取る。
     target_sources(velox PRIVATE src/app/windows/velox.manifest)
@@ -98,10 +102,12 @@ if(VELOX_BUILD_TESTS)
   velox_add_test(editor document)
   velox_add_test(editor commands)
   velox_add_test(syntax lexer)
+  velox_add_test(syntax outline)
   velox_add_test(syntax highlighter LABELS concurrency)
   velox_add_test(settings settings)
   velox_add_test(search search)
   velox_add_test(project project)
+  velox_add_test(analysis index LABELS concurrency)
   velox_add_test(session file_session LABELS concurrency)
   velox_add_test(view editor_view)
   velox_add_test(ui palette)

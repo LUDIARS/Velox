@@ -15,7 +15,7 @@ K.M. が決めた事項です。変える必要があると思ったら、変え
 | 項目 | 決定 |
 |---|---|
 | 名前 | Velox |
-| 言語 | C++23。MSVC 19.52 以上（Visual Studio 2026 18.12 以降）と Clang 18 以上（libc++ 18 以上） |
+| 言語 | C++23。MSVC 19.52 以上（Visual Studio 2026 18.12 以降）と Clang 20 以上（libc++ 20 以上。Canalis が使う `std::from_chars` の浮動小数点版が要るため） |
 | ISO C++23 の指定 | Lorica の `lorica_use_iso_cxx23()` を使い、MSVC でも `/std:c++23` にする（`/std:c++latest` にしない） |
 | 対象 OS | Windows が第一。macOS と Linux は第二 |
 | 描画 | 自作ライブラリ Pictor で、Windows も Vulkan で描く（D3D12 は使わない） |
@@ -48,6 +48,7 @@ K.M. が決めた事項です。変える必要があると思ったら、変え
 | PCRE2 | 10.50 | 先読みや後方参照のある正規表現 | BSD-3-Clause |
 | tree-sitter | v0.27.3 | 構文木 | MIT |
 | tree-sitter-cpp | v0.23.4 | C++ の文法 | MIT |
+| nlohmann/json | v3.11.3（Canalis と同じ版） | 索引と AI のやり取り | MIT |
 | SDL | 3.4.22 | Linux と macOS のウィンドウ | Zlib |
 
 取り込み方で分かっていること:
@@ -55,7 +56,7 @@ K.M. が決めた事項です。変える必要があると思ったら、変え
 - **Pictor:** README の組み込み方は `add_subdirectory` して `pictor` にリンクする形です。`PICTOR_BUILD_DEMO` と `PICTOR_BUILD_TESTS` は既定で ON なので、Velox からは OFF にしてください。Vulkan SDK が要り、GLFW が見つからなければ自分で取りに行きます。x86 では AVX2 を前提にしています。
 - **Lorica:** `cmake_minimum_required(VERSION 3.24)`。`Lorica::boundary` はヘッダーだけ、`Lorica::contracts` は共有ライブラリです。
 - **Tela:** `Tela::Core` の Runtime で組み立てと操作を行い、`Tela::GpuFrame` の `plan_gpu_frame` が返す並びを Velox の描画（`ui/panel.cpp`）で描きます。Tela の GPU 描画（`TELA_BUILD_GPU`）は使いません。
-- **Canalis:** `native/` は Lorica を別のコミット（`cab4f12086e30484f249d1b4aa479bf7cdec13a9`）で取りに行きます。親が先に同じ名前 `lorica` で `FetchContent_Declare` するか `Lorica::boundary` を作っていれば、そちらを使います。Velox 全体で Lorica を 1 つにするため、Velox 側で先に Lorica を宣言してください。
+- **Canalis:** `native/` は Lorica を別のコミット（`cab4f12086e30484f249d1b4aa479bf7cdec13a9`）で取りに行きます。親が先に同じ名前 `lorica` で `FetchContent_Declare` するか `Lorica::boundary` を作っていれば、そちらを使います。Velox 全体で Lorica を 1 つにするため、Velox 側で先に Lorica を宣言してください。使うのはパイプライン（Source、Transform、Sink）と JSONL の書き出しだけです。構成のときに OpenSSL 3 を探し、Boost を取りに行くので、Boost は空のフォルダーを渡して止めています（`cmake/VeloxDependencies.cmake`）。
 
 **ライブラリ自体には手を入れないでください。** 直す必要があるもの（例: Canalis の SSE ストリーミング受信、Pictor の GLFW 依存）が見つかったら、`docs/lib-requests.md` に「どのライブラリの、何が足りず、どう直したいか」を書いて報告してください。
 

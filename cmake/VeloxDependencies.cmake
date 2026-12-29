@@ -3,6 +3,16 @@
 include(FetchContent)
 set(FETCHCONTENT_TRY_FIND_PACKAGE_MODE NEVER)
 
+# 標準ライブラリの型を部品と受け渡すので、sanitizer は部品にも付ける。片方だけだと、
+# 正しいコードを誤りとして報告する (libc++ の container-overflow や、TSan の見落とし)。
+if(NOT MSVC AND LUDIARS_CXX_SANITIZE STREQUAL "asan-ubsan")
+  add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=address)
+elseif(NOT MSVC AND LUDIARS_CXX_SANITIZE STREQUAL "tsan")
+  add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=thread)
+endif()
+
 # LUDIARS の部品 (AGENTS.md の表と同じコミット)
 FetchContent_Declare(lorica GIT_REPOSITORY https://github.com/LUDIARS/Lorica.git
   GIT_TAG bf6e494bb709b9c567e1f73c40968e35553dffe1 EXCLUDE_FROM_ALL SYSTEM)
@@ -36,6 +46,15 @@ FetchContent_Declare(treesitter GIT_REPOSITORY https://github.com/tree-sitter/tr
 FetchContent_Declare(treesitter_cpp GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-cpp.git
   GIT_TAG f41e1a044c8a84ea9fa8577fdd2eab92ec96de02 SOURCE_SUBDIR src EXCLUDE_FROM_ALL SYSTEM)
 
+# プロジェクト解析のパイプライン (LUDIARS/Canalis の native)。
+# JSON は Canalis と同じ版。Boost は Canalis の通信だけが使い、Velox は使わないので、取りに行かせない。
+FetchContent_Declare(json GIT_REPOSITORY https://github.com/nlohmann/json.git
+  GIT_TAG 9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03 EXCLUDE_FROM_ALL SYSTEM)
+file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/no-boost")
+set(FETCHCONTENT_SOURCE_DIR_BOOST "${PROJECT_BINARY_DIR}/no-boost" CACHE PATH "" FORCE)
+FetchContent_Declare(canalis GIT_REPOSITORY https://github.com/LUDIARS/Canalis.git
+  GIT_TAG a8845de9f720d5f467b4c361988be04d3f731d79 SOURCE_SUBDIR native EXCLUDE_FROM_ALL SYSTEM)
+
 # ウィンドウと入力 (SDL 3.4.22)。Windows では使わない。
 FetchContent_Declare(sdl GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
   GIT_TAG 4efb4a0d95e8187a77f2574d197e6843e483c5bf GIT_SHALLOW OFF EXCLUDE_FROM_ALL SYSTEM)
@@ -56,7 +75,10 @@ set(PCRE2_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(PCRE2_BUILD_PCRE2GREP OFF CACHE BOOL "" FORCE)
 set(PCRE2_SHOW_REPORT OFF CACHE BOOL "" FORCE)
 set(PCRE2_SUPPORT_JIT ON CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(lapilli tomlplusplus tracy tela re2 pcre2 treesitter treesitter_cpp)
+set(JSON_BuildTests OFF CACHE BOOL "" FORCE)
+set(CANALIS_COMPILE_BEAST OFF CACHE BOOL "" FORCE)
+set(CANALIS_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(lapilli tomlplusplus tracy tela re2 pcre2 treesitter treesitter_cpp json canalis)
 
 add_library(treesitter_cpp_static STATIC EXCLUDE_FROM_ALL
   "${treesitter_SOURCE_DIR}/lib/src/lib.c"

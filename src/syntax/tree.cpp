@@ -107,7 +107,7 @@ Grammar::Grammar(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 Grammar::~Grammar() = default;
 
 const Grammar* Grammar::find(std::string_view name) {
-    if (name != "C++") return nullptr;
+    if (!known(name)) return nullptr;
     static const std::unique_ptr<const Grammar> cpp = []() -> std::unique_ptr<const Grammar> {
         auto impl = std::make_unique<Impl>();
         impl->language = tree_sitter_cpp();

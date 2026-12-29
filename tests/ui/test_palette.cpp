@@ -1,4 +1,5 @@
 // Domain: ui
+#include "velox/base/fuzzy.h"
 #include "velox/ui/chrome.h"
 #include "velox/ui/palette.h"
 #include "velox/ui/panel.h"
@@ -18,10 +19,10 @@ const ui::Extent kExtent{.width = 800, .height = 450, .cell = 7.8F, .line = 20, 
 } // namespace
 
 LAPILLI_TEST("候補は、含むもの、とびとびに合うものの順に並ぶ") {
-    LAPILLI_CHECK(!ui::match_score("xyz", "file.open"));
-    LAPILLI_CHECK(ui::match_score("open", "file.open") > ui::match_score("fopn", "file.open"));
-    LAPILLI_CHECK(ui::match_score("SAVE", "file.save").has_value());
-    LAPILLI_CHECK(ui::match_score("保存", "名前を付けて保存").has_value());
+    LAPILLI_CHECK(!base::match_score("xyz", "file.open"));
+    LAPILLI_CHECK(base::match_score("open", "file.open") > base::match_score("fopn", "file.open"));
+    LAPILLI_CHECK(base::match_score("SAVE", "file.save").has_value());
+    LAPILLI_CHECK(base::match_score("保存", "名前を付けて保存").has_value());
 }
 
 LAPILLI_TEST("打って絞り、キーで選ぶと、選んだ候補の番号が届く") {
@@ -86,4 +87,22 @@ LAPILLI_TEST("タブは押すと選ばれ、部品の無い所の操作は本文
     scene.reset(1600, 900, {});
     panel.draw(scene);
     LAPILLI_CHECK(scene.items().size() > 10);
+}
+
+LAPILLI_TEST("外で絞る候補は、渡した順のまま出す") {
+    Palette palette;
+    std::vector<std::string> asked;
+    std::optional<std::size_t> chosen;
+    palette.open(
+        {.placeholder = "",
+         .choices = {},
+         .done = [&](std::optional<std::size_t> choice, const std::string&) { chosen = choice; },
+         .changed = [&](const std::string& query) { asked.push_back(query); },
+         .filtered = true});
+    palette.set_query("ab");
+    LAPILLI_CHECK_EQ(asked.back(), std::string("ab"));
+    LAPILLI_CHECK(palette.key(Key::Enter) && palette.is_open()); // 候補が届くまで選べない
+    palette.show({{"zz", "", ""}, {"ab", "", ""}});
+    LAPILLI_CHECK(palette.key(Key::Enter) && !palette.is_open());
+    LAPILLI_CHECK(chosen == std::size_t{0});
 }

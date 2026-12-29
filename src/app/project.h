@@ -18,6 +18,8 @@ namespace velox::app {
 class Project {
 public:
     explicit Project(const session::Services& services) : services_(services) {}
+    /// 一覧ができるたびに呼ぶ。
+    std::function<void()> listed;
     ~Project() { cancel_.cancel(); }
     Project(const Project&) = delete;
     Project& operator=(const Project&) = delete;

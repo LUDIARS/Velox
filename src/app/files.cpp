@@ -86,6 +86,8 @@ void App::save_active(bool choose_path, std::function<void()> after) {
         // 設定ファイルを保存したら、待たずに反映する。
         std::error_code error;
         if (std::filesystem::equivalent(path, appearance_.file(), error)) reload_settings();
+        // 索引を新しくする。
+        if (!project_.relative(path).empty()) project_.refresh();
         if (after) after();
     });
 }

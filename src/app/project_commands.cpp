@@ -66,6 +66,7 @@ void App::open_quick_open() {
             if (choice)
                 deferred_.emplace_back(
                     [this, path = files->root / base::path_from_utf8(files->paths[*choice])] {
+                        remember_place();
                         open(path);
                     });
         };
@@ -82,6 +83,7 @@ void App::open_quick_open() {
 }
 
 void App::open_location(const project::Location& location) {
+    remember_place();
     if (!open(project_.root() / base::path_from_utf8(location.path))) return;
     if (location.line > 0) go_to(std::to_string(location.line), true);
 }

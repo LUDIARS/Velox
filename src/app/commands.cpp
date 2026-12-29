@@ -110,6 +110,13 @@ void App::execute(Command command) {
         case Command::NextResult: step_result(true); break;
         case Command::PreviousResult: step_result(false); break;
         case Command::GoToLine: open_line_prompt(); break;
+        case Command::GoToDefinition: go_to_definition(); break;
+        case Command::FindReferences: find_references(); break;
+        case Command::FindSymbol: open_symbol_palette(); break;
+        case Command::FindSymbolInFile: open_outline_palette(); break;
+        case Command::GoBack: travel(false); break;
+        case Command::GoForward: travel(true); break;
+        case Command::ProjectOverview: open_overview(); break;
         case Command::Palette: open_command_palette(); break;
         case Command::OpenSettings: {
             std::error_code error;
@@ -292,6 +299,7 @@ void App::open_line_prompt() {
                    .done = [this](std::optional<std::size_t>,
                                   const std::string& query) { go_to(query, true); },
                    .changed = [this](const std::string& query) { go_to(query, false); }});
+    remember_place();
     dirty_ = true;
 }
 
