@@ -1,4 +1,5 @@
 // Domain: project
+#include "velox/base/wide.h"
 #include "velox/project/grep.h"
 #include "velox/project/ignore.h"
 
@@ -29,11 +30,11 @@ struct Folder {
     Folder(const Folder&) = delete;
     Folder& operator=(const Folder&) = delete;
     void write(const std::string& path, std::string_view bytes) const {
-        std::filesystem::create_directories((root / path).parent_path());
-        std::ofstream(root / path, std::ios::binary) << bytes;
+        std::filesystem::create_directories((root / base::path_from_utf8(path)).parent_path());
+        std::ofstream(root / base::path_from_utf8(path), std::ios::binary) << bytes;
     }
     std::string read(const std::string& path) const {
-        std::ifstream file(root / path, std::ios::binary);
+        std::ifstream file(root / base::path_from_utf8(path), std::ios::binary);
         return {std::istreambuf_iterator<char>(file), {}};
     }
 };
@@ -77,7 +78,11 @@ LAPILLI_TEST(".gitignore は内側と後ろの決まりを優先し、無視し�
     const std::vector<std::string> expected{
         ".gitignore",     "a.cpp",       "docs/deep/a.tmp", "keep.log",
         "sub/.gitignore", "sub/top.txt", "sub/y.log",       "日本語/ファイル.txt"};
-    LAPILLI_CHECK(files.paths == expected && !files.truncated && !files.cancelled);
+    std::string listed, wanted;
+    for (const auto& path : files.paths) listed += path + "\n";
+    for (const auto& path : expected) wanted += path + "\n";
+    LAPILLI_CHECK_EQ(listed, wanted);
+    LAPILLI_CHECK(!files.truncated && !files.cancelled);
     LAPILLI_CHECK(find_root(folder.root / "sub" / "top.txt") == folder.root);
     LAPILLI_CHECK(list_files(folder.root, folder.pool, {}, 3).truncated);
 }
