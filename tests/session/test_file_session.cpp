@@ -4,6 +4,7 @@
 
 #include <lapilli/test/check.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -108,6 +109,23 @@ LAPILLI_TEST("Shift_JIS は先頭だけ先に見せ、同じ文字コードで�
     LAPILLI_CHECK(fixture.until([&] { return error.has_value(); }));
     LAPILLI_CHECK(!error->empty() && file->modified() &&
                   Fixture::read(path) == "\x95\x5C" + content);
+}
+
+LAPILLI_TEST("裏の仕事が終わる前に閉じても落ちない") {
+    Fixture fixture;
+    const auto path = fixture.write("a.txt", std::string(300'000, 'a') + "\n");
+    for (int i = 0; i < 200; ++i) {
+        auto file = FileSession::open(path, fixture.services);
+        LAPILLI_CHECK(file.has_value());
+        if (!file) return;
+        if (i % 2 == 0) fixture.mailbox.drain();
+        if (i % 3 == 0) (*file)->save(fixture.folder / "b.txt", [](const auto&) {});
+    }
+    // 残っている仕事をすべて終わらせてから、届いた結果も捨てられることを確かめる。
+    std::atomic<bool> last = false;
+    fixture.pool.submit(base::Priority::Low, [&] { last = true; });
+    LAPILLI_CHECK(fixture.until([&] { return last.load(); }));
+    fixture.mailbox.drain();
 }
 
 LAPILLI_TEST("BOM は本文に見せず、保存で書き戻す") {
