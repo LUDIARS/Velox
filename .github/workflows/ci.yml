@@ -47,9 +47,14 @@ jobs:
             deps/*-src
             deps/*-subbuild
           key: deps-${{ runner.os }}-${{ matrix.app }}-${{ hashFiles('cmake/VeloxDependencies.cmake') }}
-      - run: cmake --preset ${{ matrix.preset }} -DVELOX_BUILD_APP=${{ matrix.app }} "-DFETCHCONTENT_BASE_DIR=$PWD/deps"
+      - run: cmake --preset ${{ matrix.preset }} -DVELOX_BUILD_APP=${{ matrix.app }} -DVELOX_BUILD_FUZZERS=${{ matrix.preset == 'asan-ubsan' && 'ON' || 'OFF' }} "-DFETCHCONTENT_BASE_DIR=$PWD/deps"
       - run: cmake --build --preset ${{ matrix.preset }} --target velox_tests
       - run: ctest --preset ${{ matrix.preset }}
+      - name: でたらめな入力で 30 秒ずつ試す
+        if: matrix.preset == 'asan-ubsan'
+        run: |
+          cmake --build --preset asan-ubsan --target velox_fuzzers
+          tests/fuzz.sh build/asan-ubsan/bin 30
       - if: matrix.app == 'ON'
         uses: actions/cache@v4
         with:

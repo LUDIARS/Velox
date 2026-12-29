@@ -50,6 +50,16 @@ LAPILLI_TEST("指令の行は 1 色にし、行末の \\ で次の行へ続け�
     LAPILLI_CHECK_EQ(roles("a # b", cpp()), std::string("     "));
 }
 
+LAPILLI_TEST("行末の \\ で続く文字列は、行ごとに読んでも途切れない") {
+    const std::string source = "#define A \"x\\\ny\" b\nif";
+    LAPILLI_CHECK_EQ(roles(source, cpp()), std::string("ppppppp p ssssss p kk"));
+    LexState state;
+    lex(std::string_view(source).substr(0, 14), cpp(), state, 0, nullptr);
+    LAPILLI_CHECK(state.inside == LexState::Inside::Quoted);
+    lex("y\" b\n", cpp(), state, 14, nullptr);
+    LAPILLI_CHECK(state == LexState{});
+}
+
 LAPILLI_TEST("言語ごとの決まりを使う") {
     LAPILLI_CHECK_EQ(roles("x = \"\"\"a\n# b\"\"\" # c", known_rules("Python")),
                      std::string("    ssssssssss") + "s ccc");

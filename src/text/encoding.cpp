@@ -114,6 +114,7 @@ std::size_t safe_cut(std::string_view bytes, Encoding encoding, std::size_t limi
     if (limit >= bytes.size()) return bytes.size();
     if (encoding == Encoding::Utf16Le || encoding == Encoding::Utf16Be) {
         std::size_t cut = limit & ~std::size_t{1};
+        if (cut + 1 >= bytes.size()) return bytes.size(); // 最後の半端な 1 バイトも一緒に渡す
         const auto high =
             static_cast<unsigned char>(bytes[encoding == Encoding::Utf16Le ? cut + 1 : cut]);
         if (cut >= 2 && high >= 0xDC && high < 0xE0) cut -= 2; // サロゲートの後半から始めない

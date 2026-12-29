@@ -119,7 +119,7 @@ cmake --build --preset release --target velox velox_tests
 build/release/bin/velox ファイル
 ```
 
-検証用に `verify`（警告をエラーにする）、`asan-ubsan`、`tsan` のプリセットがあります。画面の要らないテストだけなら `-DVELOX_BUILD_APP=OFF` を付けると Vulkan なしでビルドできます。Tracy での計測は `-DTRACY_ENABLE=ON` です。
+検証用に `verify`（警告をエラーにする）、`asan-ubsan`、`tsan` のプリセットがあります。`fuzz` のプリセットは、でたらめな入力で試す `velox_fuzz_*` を作ります（`tests/fuzz.sh build/fuzz/bin 60` で、全部を 60 秒ずつ試します）。見つかった入力は `fuzz/<モジュール>/corpus_<単位>/` に入れます。中身は、どの環境でも `ctest` で毎回試します。画面の要らないテストだけなら `-DVELOX_BUILD_APP=OFF` を付けると Vulkan なしでビルドできます。Tracy での計測は `-DTRACY_ENABLE=ON` です。
 
 ## モジュール
 

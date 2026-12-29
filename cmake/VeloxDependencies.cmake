@@ -13,6 +13,10 @@ elseif(NOT MSVC AND LUDIARS_CXX_SANITIZE STREQUAL "tsan")
   add_link_options(-fsanitize=thread)
 endif()
 
+if(VELOX_BUILD_FUZZERS)
+  add_compile_options(-fsanitize=fuzzer-no-link) # 通った道を数えて、入力を選ぶ
+endif()
+
 # LUDIARS の部品 (AGENTS.md の表と同じコミット)
 FetchContent_Declare(lorica GIT_REPOSITORY https://github.com/LUDIARS/Lorica.git
   GIT_TAG bf6e494bb709b9c567e1f73c40968e35553dffe1 EXCLUDE_FROM_ALL SYSTEM)
@@ -30,9 +34,9 @@ set(TRACY_NO_BROADCAST ON CACHE BOOL "" FORCE)
 FetchContent_Declare(tracy GIT_REPOSITORY https://github.com/wolfpld/tracy.git
   GIT_TAG 5d542dc09f3d9378d005092a4ad446bd405f819a GIT_SHALLOW OFF EXCLUDE_FROM_ALL SYSTEM)
 
-# 設定ファイル (toml++ v3.4.0)
+# 設定ファイル (toml++ v3.5.2)。v3.4.0 は、引用符の無い所の非 ASCII の文字と制御文字で未定義動作になる。
 FetchContent_Declare(tomlplusplus GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
-  GIT_TAG 30172438cee64926dc41fdd9c11fb3ba5b2ba9de EXCLUDE_FROM_ALL SYSTEM)
+  GIT_TAG 2a9b0e63044640a395b332620f55a31b0468c055 EXCLUDE_FROM_ALL SYSTEM)
 
 # 正規表現。RE2 (2023-03-01、abseil に依存しない最後の版) を既定にし、先読みなどは PCRE2 (10.50) で補う。
 FetchContent_Declare(re2 GIT_REPOSITORY https://github.com/google/re2.git

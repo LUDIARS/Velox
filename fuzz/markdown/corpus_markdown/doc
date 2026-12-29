@@ -1,0 +1,16 @@
+# 題
+
+- [x] a
+- [ ] b
+
+| a | b |
+|---|:-:|
+| 1 | ~~2~~ |
+
+```cpp
+int x;
+```
+
+[a](javascript:alert(1)) <script>x</script>
+
+![](a.png)

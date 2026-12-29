@@ -1,0 +1,11 @@
+[editor]
+font_size = 14
+rulers = [80]
+[theme.dark]
+background = "#181B20"
+[keys]
+"ctrl+k" = "edit.delete_line"
+[[language]]
+name = "Lua"
+extensions = ["lua"]
+block_comments = [["--[[", "]]"]]
