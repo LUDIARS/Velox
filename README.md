@@ -4,7 +4,7 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 
 - 設計書: [docs/design.md](docs/design.md)（元の設計書ページ: https://claude.ai/artifact/31ooJRiSuKwsXGsWFaQqDg ）
 - 実装の手引き: [AGENTS.md](AGENTS.md)
-- 現在の段階: M3 の前半（プロジェクトの解析）。AI（M3 の後半）、プレビューと音声（M4）はこれからです。
+- 現在の段階: M3（プロジェクトの解析と AI）。プレビューと音声（M4）はこれからです。
 
 ## 目標
 
@@ -29,6 +29,8 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 - ファイル内の検索と置換。大文字と小文字、単語の単位、正規表現（`$1` で置き換えに使える）を選べ、入力のたびに一致を数え直します。正規表現の誤りはその場で知らせ、よく使う形の候補も出します。
 - フォルダーを開いて、`.gitignore` を守りながら全体を検索。結果は 1 つのタブに並び、一致した行をそこで直して保存すると元のファイルに反映します。名前の一部でファイルを開くこともできます。
 - プロジェクトの解析。フォルダーを開くと裏で C++ の型、関数、変数、マクロの索引を作り、定義への移動、使っている所の検索、名前からの検索、フォルダーごとの役割をまとめた概要を出します。索引は残しておき、次に開いたときは変わったファイルだけを読み直します。名前と書かれた範囲で探すので、同じ名前の定義がいくつもあるときは一覧から選びます。
+- AI。会話の欄（Ctrl+L）でプロジェクトについて聞けます。AI は全体の検索、定義の検索、ファイルの読み取りを自分で行い、書き換えは「AI の提案」のタブに差分で出します。まとまりごとに採用でき、採用は取り消し 1 回で戻せます。検索の結果のタブから呼ぶと、その行と前後を渡します。
+- 選んだ所の書き換え（Ctrl+I）、続きのコードの候補（Ctrl+Space、または入力が止まったとき。Tab で確定）、言葉から作る正規表現の候補（手元で試して件数を添えます）、正規表現の説明。
 
 主なショートカット: Ctrl+Shift+P で操作の一覧、Ctrl+F で検索、Ctrl+H で置換、F3 で次の一致、Ctrl+Shift+O でフォルダーを開く、Ctrl+Shift+F で全体から検索、F4 で次の結果、Ctrl+P で名前からファイルを開く、F12 か Ctrl+クリックで定義へ移動、Shift+F12 で使っている所、Ctrl+T でプロジェクトの名前から、Ctrl+Shift+M でこのファイルの定義から移動、Alt+← と Alt+→ で移動の前後へ、Ctrl+G で行へ移動、Ctrl+ホイールか Ctrl++ と Ctrl+- で文字の大きさ、Alt+↑↓ で行の移動、Alt+Z で折り返し。
 
@@ -44,9 +46,32 @@ Ctrl+, で設定ファイル（Windows は `%APPDATA%\Velox\settings.toml`、Lin
 | `[[language]]` | `name`、`extensions`、`tab_width`、`insert_spaces`。色付けは `line_comments`、`block_comments`、`long_strings`（複数行の文字列）、`quotes`、`raw_strings`、`preprocessor`、`uppercase_types`、`keywords`、`types`、`constants` |
 | `[keys]` | `"ctrl+d" = "edit.duplicate_line"` のように、キーと操作の名前。操作の名前は `src/settings/command.cpp` の表にあります |
 
+## AI の使い方
+
+既定では Claude API を使います。操作の一覧の「AI の API キーを入れる」から鍵を貼り付けてください。鍵は Windows の資格情報マネージャーに入り、設定ファイルには書きません。Linux では保存できないので、終わるまで覚えておくか、環境変数 `ANTHROPIC_API_KEY` を使います。
+
+ローカルのモデルも使えます。llama.cpp や Ollama のような OpenAI 互換の API を、設定で選びます。
+
+```toml
+[ai]
+provider = "openai"
+url = "http://localhost:11434/v1"
+model = "qwen3-coder"
+```
+
+`[ai]` の項目は `provider`、`url`、`model`、`completion_model`（入力中の候補に使う軽いモデル）、`effort`（`low`、`medium`、`high`）です。Claude の既定は `claude-opus-5-6` と `claude-haiku-5-5` です。
+
+送るもの:
+
+- **会話:** 質問、選んだ所か検索の結果、開いているファイルの名前とカーソルの行、フォルダーの地図、AI が道具で読んだ中身。
+- **書き換えと正規表現の候補:** 選んだ所と前後の数千文字。
+- **入力中の候補:** カーソルの前後の数千文字。鍵を入れたときに聞かれ、「出す」を選んだときだけ、入力が止まるたびに送ります。
+
+`.env` や秘密鍵のような、秘密を入れるファイルは読ませず、送りません。「このプロジェクトを AI に送らない・送る」で、プロジェクトごとに止められます。
+
 ## ビルド
 
-x86-64（AVX2）、CMake 3.25 以上、Git、Python 3、Vulkan の開発用ファイルと glslc、OpenSSL 3 の開発用ファイル（Canalis が構成のときに探します）が要ります。依存ライブラリは初回の構成で、固定したコミットを取得します。手元のチェックアウトを使うときは `-DFETCHCONTENT_SOURCE_DIR_PICTOR=絶対パス` のように指定します。
+x86-64（AVX2）、CMake 3.25 以上、Git、Python 3、Vulkan の開発用ファイルと glslc、OpenSSL 3 の開発用ファイル（Canalis が構成のときに探します）が要ります。Linux では libcurl も使います。依存ライブラリは初回の構成で、固定したコミットを取得します。手元のチェックアウトを使うときは `-DFETCHCONTENT_SOURCE_DIR_PICTOR=絶対パス` のように指定します。
 
 **Windows:** Visual Studio 2026 18.12 以降（MSVC 19.52 以上）と Vulkan SDK。
 
@@ -79,13 +104,15 @@ build/release/bin/velox ファイル
 | `project` | `.gitignore` を守ったファイルの一覧と、全体の検索 |
 | `syntax` | 簡易レキサー、tree-sitter の構文木、2 つを合わせた色付け |
 | `analysis` | プロジェクトの索引（Canalis のパイプライン）、定義の検索、概要 |
+| `net` | HTTP の POST（Windows は WinHTTP、Linux は libcurl） |
+| `ai` | Claude API と OpenAI 互換の API、AI に使わせる道具、頼み方 |
 | `session` | 開いている 1 つのファイル。読み込み、保存、外での変更 |
 | `settings` | 設定ファイル、色、操作の一覧、ショートカット |
 | `scene` | GPU を知らない「描くもの」の並び |
 | `view` | 本文の画面を `scene` に並べる |
 | `ui` | タブ、状態の行、操作の一覧（Tela で組む） |
 | `render` | `scene` を Pictor の Vulkan で描く。字形のアトラス |
-| `platform` | ウィンドウ、入力、IME、クリップボード |
+| `platform` | ウィンドウ、入力、IME、クリップボード、鍵の保存 |
 | `app` | 全体をつなぐ |
 
 ## 時間を測る

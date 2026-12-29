@@ -117,6 +117,45 @@ void App::execute(Command command) {
         case Command::GoBack: travel(false); break;
         case Command::GoForward: travel(true); break;
         case Command::ProjectOverview: open_overview(); break;
+        case Command::AiChat: open_chat(); break;
+        case Command::AiRewrite: rewrite_selection(); break;
+        case Command::AiPatterns: suggest_patterns(); break;
+        case Command::AiExplainPattern: explain_pattern(); break;
+        case Command::AiComplete: request_completion(true); break;
+        case Command::AiCompletion:
+            assistant_.set_completion(!assistant_.completion());
+            show_notice(ui::Tone::Neutral, assistant_.completion()
+                                               ? "入力が止まると、続きの候補を出します"
+                                               : "入力中の候補は出しません");
+            break;
+        case Command::AiAdopt: adopt_review(false); break;
+        case Command::AiAdoptAll: adopt_review(true); break;
+        case Command::AiStop:
+            assistant_.stop_chat();
+            assistant_.cancel(Assistant::Use::Work);
+            break;
+        case Command::AiNewChat:
+            assistant_.new_chat();
+            side_.clear();
+            break;
+        case Command::AiKey: ask_key({}); break;
+        case Command::AiForgetKey:
+            assistant_.forget_key();
+            show_notice(ui::Tone::Good, "保存していた鍵を消しました");
+            break;
+        case Command::AiProject: {
+            const auto& root = project_.root();
+            if (root.empty()) {
+                show_notice(ui::Tone::Neutral, "フォルダーを開いてから使ってください");
+                break;
+            }
+            const bool allow = !assistant_.allowed(root);
+            assistant_.allow(root, allow);
+            if (!allow) assistant_.stop_chat();
+            show_notice(ui::Tone::Good, allow ? "このプロジェクトを AI に送れるようにしました"
+                                              : "このプロジェクトは AI に送りません");
+            break;
+        }
         case Command::Palette: open_command_palette(); break;
         case Command::OpenSettings: {
             std::error_code error;

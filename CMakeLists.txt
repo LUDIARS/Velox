@@ -32,7 +32,7 @@ velox_add_module(scene
   SOURCES scene.cpp
   PUBLIC velox_base PRIVATE Lorica::contracts)
 velox_add_module(editor
-  SOURCES commands.cpp document.cpp motion.cpp
+  SOURCES commands.cpp diff.cpp document.cpp motion.cpp
   PUBLIC velox_text PRIVATE Lorica::contracts)
 velox_add_module(syntax
   SOURCES highlighter.cpp language.cpp lex_states.cpp lexer.cpp outline.cpp tree.cpp
@@ -49,6 +49,20 @@ velox_add_module(project
 velox_add_module(analysis
   SOURCES cache.cpp index.cpp overview.cpp pipeline.cpp
   PUBLIC velox_project velox_syntax PRIVATE canalis::runner canalis::save)
+if(WIN32)
+  set(http http_winhttp.cpp)
+  set(http_libs winhttp)
+else()
+  find_package(CURL 7.85 REQUIRED)
+  set(http http_curl.cpp)
+  set(http_libs CURL::libcurl)
+endif()
+velox_add_module(net
+  SOURCES ${http} url.cpp
+  PUBLIC velox_base PRIVATE ${http_libs})
+velox_add_module(ai
+  SOURCES agent.cpp claude.cpp client.cpp openai.cpp sse.cpp toolbox.cpp
+  PUBLIC velox_analysis PRIVATE velox_net nlohmann_json::nlohmann_json)
 velox_add_module(session
   SOURCES cursor.cpp file_session.cpp save.cpp
   PUBLIC velox_editor velox_layout PRIVATE Lorica::contracts)
@@ -56,19 +70,19 @@ velox_add_module(view
   SOURCES editor_view.cpp
   PUBLIC velox_session velox_settings)
 velox_add_module(ui
-  SOURCES chrome.cpp find_bar.cpp palette.cpp panel.cpp
+  SOURCES chrome.cpp find_bar.cpp palette.cpp panel.cpp side_bar.cpp
   PUBLIC velox_scene velox_settings Tela::Core PRIVATE Tela::GpuFrame)
 
 if(VELOX_BUILD_APP)
   if(WIN32)
     set(font_search font_search_windows.cpp)
     set(font_libs dwrite)
-    set(window text_service.cpp text_store.cpp window_win32.cpp)
-    set(window_libs dwmapi imm32 ole32 oleaut32 shell32 user32 uuid)
+    set(window secret_win32.cpp text_service.cpp text_store.cpp window_win32.cpp)
+    set(window_libs advapi32 dwmapi imm32 ole32 oleaut32 shell32 user32 uuid)
   else()
     set(font_search font_search_linux.cpp)
     set(font_libs Fontconfig::Fontconfig)
-    set(window window_sdl.cpp)
+    set(window secret_none.cpp window_sdl.cpp)
     set(window_libs SDL3::SDL3-static)
   endif()
   velox_add_module(render
@@ -78,10 +92,10 @@ if(VELOX_BUILD_APP)
   velox_add_module(platform
     SOURCES ${window}
     PUBLIC velox_base PRIVATE ${window_libs})
-  add_executable(velox src/app/app.cpp src/app/appearance.cpp src/app/bench.cpp src/app/commands.cpp src/app/files.cpp src/app/find.cpp
+  add_executable(velox src/app/ai_commands.cpp src/app/app.cpp src/app/assistant.cpp src/app/appearance.cpp src/app/bench.cpp src/app/commands.cpp src/app/files.cpp src/app/find.cpp
     src/app/frame.cpp src/app/input.cpp src/app/main.cpp src/app/options.cpp src/app/navigate.cpp src/app/project.cpp
-    src/app/project_commands.cpp src/app/symbols.cpp)
-  target_link_libraries(velox PRIVATE velox_analysis velox_platform velox_render velox_ui velox_view)
+    src/app/project_commands.cpp src/app/review.cpp src/app/side.cpp src/app/symbols.cpp)
+  target_link_libraries(velox PRIVATE velox_ai velox_analysis velox_platform velox_render velox_ui velox_view)
   if(WIN32)
     # コンソールの窓を出さない。引数は wmain で UTF-16 のまま受け取る。
     target_sources(velox PRIVATE src/app/windows/velox.manifest)
@@ -101,6 +115,7 @@ if(VELOX_BUILD_TESTS)
   velox_add_test(layout rows)
   velox_add_test(editor document)
   velox_add_test(editor commands)
+  velox_add_test(editor diff)
   velox_add_test(syntax lexer)
   velox_add_test(syntax outline)
   velox_add_test(syntax highlighter LABELS concurrency)
@@ -108,6 +123,8 @@ if(VELOX_BUILD_TESTS)
   velox_add_test(search search)
   velox_add_test(project project)
   velox_add_test(analysis index LABELS concurrency)
+  velox_add_test(net http LIBS $<$<PLATFORM_ID:Windows>:ws2_32> LABELS concurrency)
+  velox_add_test(ai ai LIBS nlohmann_json::nlohmann_json $<$<PLATFORM_ID:Windows>:ws2_32> LABELS concurrency)
   velox_add_test(session file_session LABELS concurrency)
   velox_add_test(view editor_view)
   velox_add_test(ui palette)

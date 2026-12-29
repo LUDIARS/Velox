@@ -24,6 +24,17 @@ struct Language {
     syntax::LexerRules rules; // 色付けの決まり
 };
 
+/// AI の問い合わせ先。鍵はここには書かない。
+struct Ai {
+    enum class Provider : std::uint8_t { Claude, OpenAi };
+    enum class Effort : std::uint8_t { Low, Medium, High };
+    Provider provider = Provider::Claude;
+    std::string url;              // 空なら、それぞれの既定
+    std::string model;            // 指示と会話に使う。空なら既定
+    std::string completion_model; // 入力中の候補に使う軽いもの。空なら既定
+    Effort effort = Effort::Medium;
+};
+
 struct Settings {
     std::vector<std::string> fonts;          // 前から順に探す。空なら OS の既定
     std::vector<std::string> fallback_fonts; // 上のフォントに無い文字を補う
@@ -40,6 +51,7 @@ struct Settings {
     int scroll_lines = 3;            // ホイール 1 目盛りで動く行数
     std::vector<Language> languages; // 前にあるものが優先
     Keymap keys = Keymap::defaults();
+    Ai ai;
 
     [[nodiscard]] const Language& language_for(const std::filesystem::path& path) const;
     [[nodiscard]] const Theme& theme(bool system_dark) const noexcept;

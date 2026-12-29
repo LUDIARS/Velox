@@ -157,7 +157,7 @@ void Palette::declare(tela::Document& document, const Extent& extent, std::strin
     value.insert(std::min(at, value.size()), preedit);
     document.text_field(std::string(kField), value,
                         {.placeholder = request_.placeholder,
-                         .secret = false,
+                         .secret = request_.secret,
                          .on_change = [this](const std::string& text) { set_query(text); },
                          .on_submit = [this] { accept(selected_); }},
                         place(x + pad, y + pad, width - 2 * pad, field, pad));

@@ -89,6 +89,10 @@ void App::open_location(const project::Location& location) {
 }
 
 void App::open_result() {
+    if (review_.is_review(file())) {
+        adopt_review(false);
+        return;
+    }
     if (!project_.is_results(file())) return;
     const auto place =
         project::location_at(file().document().text(), file().document().selection().head);
@@ -99,6 +103,10 @@ void App::open_result() {
 }
 
 void App::step_result(bool forward) {
+    if (review_.is_review(file())) {
+        step_review(forward);
+        return;
+    }
     if (const auto place = project_.step(forward)) open_location(*place);
 }
 

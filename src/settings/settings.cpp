@@ -224,6 +224,37 @@ void read_keys(const toml::table& root, Keymap& keys, std::vector<std::string>& 
     }
 }
 
+void read_ai(const toml::table& root, Ai& ai, std::vector<std::string>& problems) {
+    const auto* const table = root["ai"].as_table();
+    if (table == nullptr) return;
+    const Reader reader(*table, "ai.", problems);
+    if (const auto provider = reader.text("provider")) {
+        if (*provider == "claude")
+            ai.provider = Ai::Provider::Claude;
+        else if (*provider == "openai")
+            ai.provider = Ai::Provider::OpenAi;
+        else
+            reader.complain("provider", "claude か openai (OpenAI 互換の API) で書きます");
+    }
+    if (const auto effort = reader.text("effort")) {
+        if (*effort == "low")
+            ai.effort = Ai::Effort::Low;
+        else if (*effort == "medium")
+            ai.effort = Ai::Effort::Medium;
+        else if (*effort == "high")
+            ai.effort = Ai::Effort::High;
+        else
+            reader.complain("effort", "low、medium、high のどれかで書きます");
+    }
+    if (const auto url = reader.text("url")) ai.url = *url;
+    while (ai.url.ends_with('/')) ai.url.pop_back();
+    if (const auto model = reader.text("model")) ai.model = *model;
+    if (const auto model = reader.text("completion_model")) ai.completion_model = *model;
+    if (table->contains("key") || table->contains("api_key"))
+        problems.emplace_back(
+            "ai.key: 鍵は設定に書かず、「AI の API キーを入れる」で入れてください");
+}
+
 } // namespace
 
 const Language& Settings::language_for(const std::filesystem::path& path) const {
@@ -295,6 +326,7 @@ Loaded parse(std::string_view source) {
     }
     read_languages(root, settings.languages, out.problems);
     read_keys(root, settings.keys, out.problems);
+    read_ai(root, settings.ai, out.problems);
     return out;
 }
 
@@ -334,6 +366,17 @@ mode = "system"   # system、light、dark
 # block_comments = [["--[[", "]]"]]
 # keywords = ["and", "do", "else", "end", "for", "function", "if", "local", "return", "then"]
 # constants = ["true", "false", "nil"]
+
+# AI。鍵は、操作の一覧の「AI の API キーを入れる」から入れます。ここには書きません。
+# [ai]
+# provider = "claude"            # claude か openai (llama.cpp や Ollama など OpenAI 互換の API)
+# model = "claude-opus-5-6"
+# completion_model = "claude-haiku-5-5"   # 入力中の候補に使う軽いモデル
+# effort = "medium"              # low、medium、high
+# ローカルのモデルを使うとき:
+# provider = "openai"
+# url = "http://localhost:11434/v1"
+# model = "qwen3-coder"
 
 # ショートカット。空の文字列にすると外せます。
 # [keys]
