@@ -16,6 +16,8 @@
      "cacheVariables": {"CMAKE_BUILD_TYPE": "RelWithDebInfo", "LUDIARS_CXX_SANITIZE": "asan-ubsan", "LUDIARS_CXX_HARDENING": "ON"}},
     {"name": "tsan", "displayName": "ThreadSanitizer (Clang)", "inherits": "clang",
      "cacheVariables": {"CMAKE_BUILD_TYPE": "RelWithDebInfo", "LUDIARS_CXX_SANITIZE": "tsan", "LUDIARS_CXX_HARDENING": "ON"}},
+    {"name": "fuzz", "displayName": "でたらめな入力で試す (Clang の libFuzzer)", "inherits": "asan-ubsan",
+     "cacheVariables": {"VELOX_BUILD_FUZZERS": "ON", "VELOX_BUILD_APP": "OFF", "VELOX_BUILD_TESTS": "OFF"}},
     {"name": "windows", "displayName": "Windows (MSVC)", "generator": "Visual Studio 18 2026", "architecture": "x64",
      "binaryDir": "${sourceDir}/build/${presetName}",
      "condition": {"type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows"},
@@ -27,6 +29,7 @@
     {"name": "verify", "configurePreset": "verify"},
     {"name": "asan-ubsan", "configurePreset": "asan-ubsan"},
     {"name": "tsan", "configurePreset": "tsan"},
+    {"name": "fuzz", "configurePreset": "fuzz"},
     {"name": "windows", "configurePreset": "windows", "configuration": "Release"}
   ],
   "testPresets": [

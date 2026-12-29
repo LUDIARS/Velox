@@ -75,6 +75,9 @@ LAPILLI_TEST("読めない TOML では既定値を使い、行番号を伝える
     LAPILLI_CHECK_EQ(loaded.problems.size(), std::size_t{1});
     LAPILLI_CHECK(loaded.problems.front().starts_with("2 行目"));
     LAPILLI_CHECK(parse(default_file()).problems.empty());
+    // でたらめな入力で見つけた、前の toml++ が落ちることのあった形。
+    LAPILLI_CHECK(!parse("DD\u00F9").problems.empty());
+    LAPILLI_CHECK(!parse("[\x04[\x04").problems.empty());
 }
 
 LAPILLI_TEST("言語の色付けの決まりを足し、一部だけ替えられる") {

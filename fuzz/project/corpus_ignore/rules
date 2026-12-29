@@ -1,0 +1,6 @@
+src/build/a.o                           *.o
+!keep.o
+/build/
+**/x/[a-c]?
+\#a
+# c

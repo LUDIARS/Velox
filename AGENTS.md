@@ -43,7 +43,7 @@ K.M. が決めた事項です。変える必要があると思ったら、変え
 | 部品 | 版 | 使う所 | ライセンス |
 |---|---|---|---|
 | Tracy | v0.11.1 | 計測（既定では組み込まない） | BSD-3-Clause |
-| toml++ | v3.4.0 | 設定ファイル | MIT |
+| toml++ | v3.5.2 | 設定ファイル | MIT |
 | RE2 | 2023-03-01（abseil に依存しない最後の版） | 正規表現の既定 | BSD-3-Clause |
 | PCRE2 | 10.50 | 先読みや後方参照のある正規表現 | BSD-3-Clause |
 | tree-sitter | v0.27.3 | 構文木 | MIT |
@@ -79,7 +79,7 @@ K.M. が決めた事項です。変える必要があると思ったら、変え
 
 ## 5. 確認のしかた
 
-CI（`.github/workflows/ci.yml`）が、Linux の Clang（通常、AddressSanitizer と UBSan、ThreadSanitizer）と Windows の MSVC でビルドとテストを行います。手元での動かし方は README.md にあります。
+CI（`.github/workflows/ci.yml`）が、Linux の Clang（通常、AddressSanitizer と UBSan、ThreadSanitizer、libFuzzer でのでたらめな入力）と Windows の MSVC でビルドとテストを行います。手元での動かし方は README.md にあります。
 
 ## 6. PR の書き方
 

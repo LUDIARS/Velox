@@ -29,9 +29,10 @@ struct LexerRules {
 
 /// 行の始まりでの、字句の状態。複数行にまたがるものの中にいるか。
 struct LexState {
-    enum class Inside : std::uint8_t { None, Block, Long, Raw, Directive };
+    enum class Inside : std::uint8_t { None, Block, Long, Raw, Quoted, Directive };
     Inside inside = Inside::None;
-    std::uint8_t which = 0; // block_comments か long_strings の番号
+    std::uint8_t which = 0; // block_comments か long_strings の番号。Quoted では囲む文字
+    bool directive = false; // Quoted が終わると、指令の行に戻る
     std::string delimiter;  // Raw の終わり ( )x" )
     bool operator==(const LexState&) const = default;
 };

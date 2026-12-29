@@ -39,5 +39,7 @@ LAPILLI_TEST("読めないバイトは置き換え、表せない文字は断る
                   text::EncodingError::Unrepresentable);
     LAPILLI_CHECK(
         text::decode(text::encode("a😀b", Encoding::Utf16Be).value(), Encoding::Utf16Be) == "a😀b");
+    // 半端な 1 バイトが残っていても、切れ目は範囲の中に収まる。
+    LAPILLI_CHECK_EQ(text::safe_cut("a\xDC\xDC", Encoding::Utf16Be, 2), std::size_t{3});
     LAPILLI_CHECK(base::path_to_utf8(base::path_from_utf8("日本語/あ.txt")) == "日本語/あ.txt");
 }

@@ -47,11 +47,19 @@ class ReaderView {
 public:
     ReaderView(std::string_view bytes, const LexerRules& rules, LexState& state, std::size_t base,
                std::vector<Span>* out)
-        : bytes_(bytes), rules_(rules), state_(state), base_(base), out_(out), starts_(rules) {}
+        : bytes_(bytes),
+          rules_(rules),
+          state_(state),
+          base_(base),
+          out_(out),
+          starts_(rules),
+          line_start_(state.inside == Inside::None || state.inside == Inside::Directive) {}
 
     void run() {
         while (at_ < bytes_.size()) {
-            if (state_.inside != Inside::None && state_.inside != Inside::Directive)
+            if (state_.inside == Inside::Quoted)
+                continue_quoted();
+            else if (state_.inside != Inside::None && state_.inside != Inside::Directive)
                 continue_long();
             else
                 step();
@@ -108,19 +116,49 @@ private:
             if (starts(pairs[i].first)) {
                 emit(at_, at_ + pairs[i].first.size(), role);
                 at_ += pairs[i].first.size();
-                state_ = {.inside = inside, .which = static_cast<std::uint8_t>(i), .delimiter = {}};
+                state_ = {.inside = inside,
+                          .which = static_cast<std::uint8_t>(i),
+                          .directive = false,
+                          .delimiter = {}};
                 return true;
             }
         return false;
     }
 
-    /// 1 行の文字列。閉じていなければ行の終わりまで。
+    /// 文字列。閉じていなければ行の終わりまで。行末の \ では次の行へ続く。
     void quoted(std::size_t begin) {
         const char quote = bytes_[at_++];
-        while (at_ < bytes_.size() && bytes_[at_] != quote && bytes_[at_] != '\n')
-            at_ += bytes_[at_] == '\\' && at_ + 1 < bytes_.size() ? 2 : 1;
+        rest_of_quoted(begin, quote);
+    }
+    void continue_quoted() {
+        const char quote = static_cast<char>(state_.which);
+        state_ = {.inside = state_.directive ? Inside::Directive : Inside::None,
+                  .which = 0,
+                  .directive = false,
+                  .delimiter = {}};
+        rest_of_quoted(at_, quote);
+    }
+    void rest_of_quoted(std::size_t begin, char quote) {
+        while (at_ < bytes_.size() && bytes_[at_] != quote && bytes_[at_] != '\n') {
+            if (bytes_[at_] != '\\') {
+                ++at_;
+                continue;
+            }
+            ++at_;
+            const std::size_t line = starts("\r\n") ? at_ + 1 : at_;
+            if (line >= bytes_.size() || bytes_[line] != '\n') {
+                at_ = std::min(at_ + 1, bytes_.size());
+                continue;
+            }
+            at_ = line + 1;
+            emit(begin, at_, Role::String);
+            state_ = {.inside = Inside::Quoted,
+                      .which = static_cast<std::uint8_t>(quote),
+                      .directive = state_.inside == Inside::Directive,
+                      .delimiter = {}};
+            return;
+        }
         if (at_ < bytes_.size() && bytes_[at_] == quote) ++at_;
-        at_ = std::min(at_, bytes_.size());
         emit(begin, at_, Role::String);
     }
 
@@ -141,13 +179,17 @@ private:
         const std::string_view name = bytes_.substr(begin, at_ - begin);
         const char next = at_ < bytes_.size() ? bytes_[at_] : '\0';
         if (next == '"' && rules_.raw_strings && name.ends_with('R') && name.size() <= 3) {
-            const std::size_t open = bytes_.find('(', at_);
-            if (open != npos && open - at_ <= 17) {
+            // 印は 16 文字までで、空白や改行は入らない。
+            const std::size_t open = bytes_.find_first_of("( )\\\t\r\n", at_);
+            if (open != npos && open - at_ <= 17 && bytes_[open] == '(') {
                 std::string close =
                     ")" + std::string(bytes_.substr(at_ + 1, open - at_ - 1)) + "\"";
                 emit(begin, open + 1, Role::String);
                 at_ = open + 1;
-                state_ = {.inside = Inside::Raw, .which = 0, .delimiter = std::move(close)};
+                state_ = {.inside = Inside::Raw,
+                          .which = 0,
+                          .directive = false,
+                          .delimiter = std::move(close)};
                 return;
             }
         }
@@ -224,7 +266,7 @@ private:
     std::vector<Span>* out_;
     Starts starts_;
     std::size_t at_ = 0;
-    bool line_start_ = true;
+    bool line_start_; // まだ空白しか読んでいない行か
 };
 
 } // namespace
