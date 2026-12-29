@@ -56,7 +56,7 @@ void Project::search(const search::Pattern& pattern, const std::string& title,
     search_cancel_ = {};
     results_ = out;
     locations_.reset();
-    current_ = std::size_t(-1);
+    current_ = static_cast<std::size_t>(-1);
     out->start_output("# 検索: " + title + "\n\n");
     services_.pool.submit(
         base::Priority::High, [this, pattern, include, root = root_, unsaved = std::move(unsaved),

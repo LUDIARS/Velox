@@ -4,7 +4,7 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 
 - 設計書: [docs/design.md](docs/design.md)（元の設計書ページ: https://claude.ai/artifact/31ooJRiSuKwsXGsWFaQqDg ）
 - 実装の手引き: [AGENTS.md](AGENTS.md)
-- 現在の段階: M1（編集）。ハイライトと検索（M2）、プロジェクト解析と AI（M3）、プレビューと音声（M4）はこれからです。
+- 現在の段階: M2（ハイライトと検索）。プロジェクト解析と AI（M3）、プレビューと音声（M4）はこれからです。
 
 ## 目標
 
@@ -25,7 +25,11 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 - 外でファイルが書き換えられたら気付いて読み直します。保存していない変更があるときは、どちらを残すかを選べます。
 - 行番号（相対にもできる）、桁の目盛りと縦線、ライトとダーク（OS に合わせる）、文字の大きさ、折り返し。
 
-主なショートカット: Ctrl+Shift+P で操作の一覧、Ctrl+G で行へ移動、Ctrl+ホイールか Ctrl++ と Ctrl+- で文字の大きさ、Alt+↑↓ で行の移動、Alt+Z で折り返し。
+- コードの色付け。最初の画面から簡易レキサーで色を付け、C++ は裏で作る構文木（tree-sitter）で型、関数、メンバー、名前空間を見分けます。10MB を超えるファイルでは見えている所の周りだけを解析します。C++ のほか、GLSL/HLSL、Python、Rust、TypeScript/JavaScript、Go、JSON、TOML、YAML、CMake に簡易レキサーの決まりがあり、設定で足せます。
+- ファイル内の検索と置換。大文字と小文字、単語の単位、正規表現（`$1` で置き換えに使える）を選べ、入力のたびに一致を数え直します。正規表現の誤りはその場で知らせ、よく使う形の候補も出します。
+- フォルダーを開いて、`.gitignore` を守りながら全体を検索。結果は 1 つのタブに並び、一致した行をそこで直して保存すると元のファイルに反映します。名前の一部でファイルを開くこともできます。
+
+主なショートカット: Ctrl+Shift+P で操作の一覧、Ctrl+F で検索、Ctrl+H で置換、F3 で次の一致、Ctrl+Shift+O でフォルダーを開く、Ctrl+Shift+F で全体から検索、F4 で次の結果、Ctrl+P で名前からファイルを開く、Ctrl+G で行へ移動、Ctrl+ホイールか Ctrl++ と Ctrl+- で文字の大きさ、Alt+↑↓ で行の移動、Alt+Z で折り返し。
 
 ## 設定
 
@@ -35,8 +39,8 @@ Ctrl+, で設定ファイル（Windows は `%APPDATA%\Velox\settings.toml`、Lin
 |---|---|
 | `[editor]` | `font`、`fallback_font`（名前の並び。TrueType のフォントだけ）、`font_size`、`line_height`、`line_numbers`、`relative_line_numbers`、`show_ruler`、`rulers`、`wrap`、`scroll_lines` |
 | `[theme]` | `mode`（`system`、`light`、`dark`） |
-| `[theme.light]`、`[theme.dark]` | `background`、`foreground`、`muted`、`current_line`、`active_number`、`selection`、`caret`、`ruler`、`scrollbar`、`composition`、`panel`、`panel_border`、`field`、`accent`、`good`、`warning`、`bad`（`"#RRGGBB"` か `"#RRGGBBAA"`） |
-| `[[language]]` | `name`、`extensions`、`tab_width`、`insert_spaces` |
+| `[theme.light]`、`[theme.dark]` | `background`、`foreground`、`muted`、`current_line`、`active_number`、`selection`、`caret`、`match`、`current_match`、`ruler`、`scrollbar`、`composition`、`panel`、`panel_border`、`field`、`accent`、`good`、`warning`、`bad`、コードの色の `comment`、`keyword`、`type`、`function`、`string`、`number`、`constant`、`preprocessor`、`property`、`namespace`（`"#RRGGBB"` か `"#RRGGBBAA"`） |
+| `[[language]]` | `name`、`extensions`、`tab_width`、`insert_spaces`。色付けは `line_comments`、`block_comments`、`long_strings`（複数行の文字列）、`quotes`、`raw_strings`、`preprocessor`、`uppercase_types`、`keywords`、`types`、`constants` |
 | `[keys]` | `"ctrl+d" = "edit.duplicate_line"` のように、キーと操作の名前。操作の名前は `src/settings/command.cpp` の表にあります |
 
 ## ビルド
@@ -70,6 +74,9 @@ build/release/bin/velox ファイル
 | `text` | 本文（断片の平衡木）、ファイルのマップと安全な書き込み、文字コードの変換 |
 | `layout` | 画面の段の区切りと、見えている範囲 |
 | `editor` | 選択、編集の操作、取り消しの履歴 |
+| `search` | 検索の式（文字列、RE2、PCRE2）と、並列の検索、置換 |
+| `project` | `.gitignore` を守ったファイルの一覧と、全体の検索 |
+| `syntax` | 簡易レキサー、tree-sitter の構文木、2 つを合わせた色付け |
 | `session` | 開いている 1 つのファイル。読み込み、保存、外での変更 |
 | `settings` | 設定ファイル、色、操作の一覧、ショートカット |
 | `scene` | GPU を知らない「描くもの」の並び |

@@ -1,6 +1,9 @@
 // Domain: settings
 #include "velox/settings/settings.h"
 
+#include "velox/base/wide.h"
+#include "velox/syntax/language.h"
+
 #include <algorithm>
 #include <cctype>
 #include <optional>
@@ -8,33 +11,38 @@
 #include <utility>
 
 #define TOML_EXCEPTIONS 0
-#include "velox/base/wide.h"
-
 #include <toml++/toml.hpp>
 
 namespace velox::settings {
 namespace {
 
-const Language kPlain{.name = "テキスト", .extensions = {}, .tab_width = 4, .insert_spaces = true};
+const Language kPlain{.name = "テキスト",
+                      .extensions = {},
+                      .tab_width = 4,
+                      .insert_spaces = true,
+                      .rules = syntax::known_rules({})};
 
 std::vector<Language> default_languages() {
-    return {
+    std::vector<Language> languages{
         {"C++",
          {"cpp", "cc", "cxx", "c", "h", "hh", "hpp", "hxx", "inl", "ipp", "ixx", "cppm"},
          4,
-         true},
-        {"GLSL", {"glsl", "vert", "frag", "comp", "geom", "hlsl"}, 4, true},
-        {"CMake", {"cmake"}, 2, true},
-        {"Python", {"py"}, 4, true},
-        {"Rust", {"rs"}, 4, true},
-        {"TypeScript", {"ts", "tsx", "js", "jsx", "mjs"}, 2, true},
-        {"JSON", {"json", "jsonc"}, 2, true},
-        {"TOML", {"toml"}, 2, true},
-        {"YAML", {"yml", "yaml"}, 2, true},
-        {"Markdown", {"md", "markdown"}, 2, true},
-        {"Makefile", {"mk", "makefile"}, 4, false},
-        {"Go", {"go"}, 4, false},
+         true,
+         {}},
+        {"GLSL", {"glsl", "vert", "frag", "comp", "geom", "hlsl"}, 4, true, {}},
+        {"CMake", {"cmake"}, 2, true, {}},
+        {"Python", {"py"}, 4, true, {}},
+        {"Rust", {"rs"}, 4, true, {}},
+        {"TypeScript", {"ts", "tsx", "js", "jsx", "mjs"}, 2, true, {}},
+        {"JSON", {"json", "jsonc"}, 2, true, {}},
+        {"TOML", {"toml"}, 2, true, {}},
+        {"YAML", {"yml", "yaml"}, 2, true, {}},
+        {"Markdown", {"md", "markdown"}, 2, true, {}},
+        {"Makefile", {"mk", "makefile"}, 4, false, {}},
+        {"Go", {"go"}, 4, false, {}},
     };
+    for (auto& language : languages) language.rules = syntax::known_rules(language.name);
+    return languages;
 }
 
 std::string lower(std::string_view text) {
@@ -100,6 +108,26 @@ public:
         else
             out = std::move(values);
     }
+    /// 始まりと終わりの組の並び。
+    void read(std::string_view key, std::vector<std::pair<std::string, std::string>>& out) const {
+        const auto* const node = find(key);
+        if (node == nullptr) return;
+        const auto* const list = node->as_array();
+        std::vector<std::pair<std::string, std::string>> values;
+        if (list != nullptr)
+            for (const auto& item : *list)
+                if (const auto* const pair = item.as_array();
+                    pair != nullptr && pair->size() == 2) {
+                    auto open = pair->get(0)->value<std::string>();
+                    auto close = pair->get(1)->value<std::string>();
+                    if (open && close && !open->empty() && !close->empty())
+                        values.emplace_back(std::move(*open), std::move(*close));
+                }
+        if (list == nullptr || values.size() != list->size() || values.size() > 100)
+            complain(key, "[[\"始まり\", \"終わり\"]] の形で書きます");
+        else
+            out = std::move(values);
+    }
     [[nodiscard]] std::optional<std::string> text(std::string_view key) const {
         const auto* const node = find(key);
         if (node == nullptr) return std::nullopt;
@@ -133,6 +161,21 @@ void read_theme(const toml::table& root, std::string_view name, Theme& theme,
         }
 }
 
+/// 色付けの決まりのうち、書いてあるものだけを替える。
+void read_rules(const Reader& reader, syntax::LexerRules& rules) {
+    reader.read("line_comments", rules.line_comments);
+    reader.read("block_comments", rules.block_comments);
+    reader.read("long_strings", rules.long_strings);
+    if (const auto quotes = reader.text("quotes")) rules.quotes = *quotes;
+    reader.read("raw_strings", rules.raw_strings);
+    reader.read("preprocessor", rules.preprocessor);
+    reader.read("uppercase_types", rules.uppercase_types);
+    reader.read("keywords", rules.keywords);
+    reader.read("types", rules.types);
+    reader.read("constants", rules.constants);
+    rules = syntax::prepared(std::move(rules));
+}
+
 void read_languages(const toml::table& root, std::vector<Language>& languages,
                     std::vector<std::string>& problems) {
     const auto* const list = root["language"].as_array();
@@ -148,15 +191,18 @@ void read_languages(const toml::table& root, std::vector<Language>& languages,
             continue;
         }
         const auto known = std::ranges::find(languages, *name, &Language::name);
-        Language language =
-            known != languages.end()
-                ? *known
-                : Language{.name = *name, .extensions = {}, .tab_width = 4, .insert_spaces = true};
+        Language language = known != languages.end() ? *known
+                                                     : Language{.name = *name,
+                                                                .extensions = {},
+                                                                .tab_width = 4,
+                                                                .insert_spaces = true,
+                                                                .rules = syntax::known_rules({})};
         reader.read("extensions", language.extensions);
         for (auto& extension : language.extensions)
             extension = lower(extension.starts_with('.') ? extension.substr(1) : extension);
         reader.read("tab_width", language.tab_width, 1, 16);
         reader.read("insert_spaces", language.insert_spaces);
+        read_rules(reader, language.rules);
         added.push_back(std::move(language));
     }
     languages.insert(languages.begin(), added.begin(), added.end());
@@ -280,6 +326,14 @@ mode = "system"   # system、light、dark
 # extensions = ["cpp", "h", "hpp"]
 # tab_width = 4
 # insert_spaces = true
+# 知らない言語にも、決まりを書けば色が付きます。
+# [[language]]
+# name = "Lua"
+# extensions = ["lua"]
+# line_comments = ["--"]
+# block_comments = [["--[[", "]]"]]
+# keywords = ["and", "do", "else", "end", "for", "function", "if", "local", "return", "then"]
+# constants = ["true", "false", "nil"]
 
 # ショートカット。空の文字列にすると外せます。
 # [keys]

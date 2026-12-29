@@ -109,7 +109,7 @@ std::vector<Match> find_lines(const Text& text, const Pattern& pattern, std::siz
     return out;
 }
 
-std::size_t nearest(const std::vector<Match>& matches, std::size_t at, bool forward) noexcept {
+std::size_t nearest(std::span<const Match> matches, std::size_t at, bool forward) noexcept {
     if (matches.empty()) return 0;
     const auto found =
         std::ranges::lower_bound(matches, at, {}, forward ? &Match::begin : &Match::end);
@@ -119,7 +119,7 @@ std::size_t nearest(const std::vector<Match>& matches, std::size_t at, bool forw
                                     : static_cast<std::size_t>(found - matches.begin()) - 1;
 }
 
-Rewrite replace_all(const Text& text, const Pattern& pattern, const std::vector<Match>& matches,
+Rewrite replace_all(const Text& text, const Pattern& pattern, std::span<const Match> matches,
                     std::string_view replacement) {
     Rewrite out;
     if (matches.empty()) return out;

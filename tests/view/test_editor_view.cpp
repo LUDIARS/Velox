@@ -122,3 +122,24 @@ LAPILLI_TEST("スクロールバーのつまみは、動かした位置と本文
         LAPILLI_CHECK(std::abs(fixture.view.fraction_at(*fixture.file, thumb.y) - wanted) < 0.01);
     }
 }
+
+LAPILLI_TEST("役割の色で描き、変換中の文字を挟んでも後ろの色がずれない") {
+    Fixture fixture("int main");
+    fixture.decoration.colors = {{0, 3, syntax::Role::Type}, {4, 8, syntax::Role::Function}};
+    const auto color_at = [&](char32_t value) {
+        for (const auto& item : fixture.scene.items())
+            if (item.kind == scene::Item::Kind::Glyph && item.codepoint == value &&
+                item.rect.y >= fixture.view.text_area().y)
+                return item.color;
+        return scene::Color{};
+    };
+    const auto& theme = *fixture.style.theme;
+    fixture.draw();
+    LAPILLI_CHECK(color_at(U't') == theme.type);
+    LAPILLI_CHECK(color_at(U'm') == theme.function);
+    fixture.file->document().select(Selection::caret(1));
+    fixture.draw({.text = "漢", .caret = 3, .clauses = {}});
+    LAPILLI_CHECK(color_at(U'漢') == theme.foreground);
+    LAPILLI_CHECK(color_at(U't') == theme.type);
+    LAPILLI_CHECK(color_at(U'm') == theme.function);
+}

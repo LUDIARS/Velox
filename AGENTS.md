@@ -38,6 +38,18 @@ K.M. が決めた事項です。変える必要があると思ったら、変え
 | Tela | https://github.com/LUDIARS/Tela | `fcb8d9339bf2f8fa1b36957fc7c646484da263aa` | 本文以外の UI（コマンドパレット、設定など） | M1 |
 | Canalis | https://github.com/LUDIARS/Canalis | `a8845de9f720d5f467b4c361988be04d3f731d79` | プロジェクト解析と AI 通信（C++ 版は `native/`） | M3 |
 
+ほかに取り込む部品も、`cmake/VeloxDependencies.cmake` でコミットを固定しています。
+
+| 部品 | 版 | 使う所 | ライセンス |
+|---|---|---|---|
+| Tracy | v0.11.1 | 計測（既定では組み込まない） | BSD-3-Clause |
+| toml++ | v3.4.0 | 設定ファイル | MIT |
+| RE2 | 2023-03-01（abseil に依存しない最後の版） | 正規表現の既定 | BSD-3-Clause |
+| PCRE2 | 10.50 | 先読みや後方参照のある正規表現 | BSD-3-Clause |
+| tree-sitter | v0.27.3 | 構文木 | MIT |
+| tree-sitter-cpp | v0.23.4 | C++ の文法 | MIT |
+| SDL | 3.4.22 | Linux と macOS のウィンドウ | Zlib |
+
 取り込み方で分かっていること:
 
 - **Pictor:** README の組み込み方は `add_subdirectory` して `pictor` にリンクする形です。`PICTOR_BUILD_DEMO` と `PICTOR_BUILD_TESTS` は既定で ON なので、Velox からは OFF にしてください。Vulkan SDK が要り、GLFW が見つからなければ自分で取りに行きます。x86 では AVX2 を前提にしています。

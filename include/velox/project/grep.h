@@ -9,6 +9,7 @@
 #include <expected>
 #include <functional>
 #include <map>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -67,7 +68,7 @@ struct ApplySummary {
 /// original と edited
 /// を比べ、変わった行を元のファイルに書く。検索した後にファイルの側の行が変わっていたら、その行は書かない。
 [[nodiscard]] ApplySummary apply_edits(const std::filesystem::path& root,
-                                       const std::vector<Location>& original,
-                                       const std::vector<Location>& edited);
+                                       std::span<const Location> original,
+                                       std::span<const Location> edited);
 
 } // namespace velox::project

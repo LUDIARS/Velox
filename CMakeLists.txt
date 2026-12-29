@@ -31,12 +31,15 @@ velox_add_module(layout
 velox_add_module(scene
   SOURCES scene.cpp
   PUBLIC velox_base PRIVATE Lorica::contracts)
-velox_add_module(settings
-  SOURCES command.cpp keymap.cpp settings.cpp theme.cpp
-  PUBLIC velox_text velox_scene PRIVATE tomlplusplus::tomlplusplus)
 velox_add_module(editor
   SOURCES commands.cpp document.cpp motion.cpp
   PUBLIC velox_text PRIVATE Lorica::contracts)
+velox_add_module(syntax
+  SOURCES highlighter.cpp language.cpp lex_states.cpp lexer.cpp tree.cpp
+  PUBLIC velox_editor PRIVATE treesitter_cpp_static)
+velox_add_module(settings
+  SOURCES command.cpp keymap.cpp settings.cpp theme.cpp
+  PUBLIC velox_syntax velox_scene PRIVATE tomlplusplus::tomlplusplus)
 velox_add_module(search
   SOURCES finder.cpp literal.cpp pattern.cpp
   PUBLIC velox_editor PRIVATE re2::re2 pcre2-8-static)
@@ -74,7 +77,7 @@ if(VELOX_BUILD_APP)
     PUBLIC velox_base PRIVATE ${window_libs})
   add_executable(velox src/app/app.cpp src/app/appearance.cpp src/app/bench.cpp src/app/commands.cpp src/app/files.cpp src/app/find.cpp
     src/app/frame.cpp src/app/input.cpp src/app/main.cpp src/app/options.cpp src/app/project.cpp src/app/project_commands.cpp)
-  target_link_libraries(velox PRIVATE velox_project velox_platform velox_render velox_ui velox_view)
+  target_link_libraries(velox PRIVATE velox_project velox_syntax velox_platform velox_render velox_ui velox_view)
   if(WIN32)
     # コンソールの窓を出さない。引数は wmain で UTF-16 のまま受け取る。
     target_sources(velox PRIVATE src/app/windows/velox.manifest)
@@ -94,6 +97,8 @@ if(VELOX_BUILD_TESTS)
   velox_add_test(layout rows)
   velox_add_test(editor document)
   velox_add_test(editor commands)
+  velox_add_test(syntax lexer)
+  velox_add_test(syntax highlighter LABELS concurrency)
   velox_add_test(settings settings)
   velox_add_test(search search)
   velox_add_test(project project)

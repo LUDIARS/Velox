@@ -157,16 +157,19 @@ std::expected<render::FrameReport, std::string> App::draw() {
                            std::max(0.0F, static_cast<float>(height) - top - bottom)};
     view_.arrange(area, style, active);
     const bool in_field = panel_.has_focus();
+    const auto [begin, end] = view_.visible_range(active);
     view::Decoration decoration;
     if (result_pattern_ && project_.is_results(active)) {
-        const auto [begin, end] = view_.visible_range(active);
         for (const auto& match :
              search::find_lines(active.document().text(), *result_pattern_, begin, end))
             decoration.marks.push_back({match.begin, match.end, false});
     } else if (find_.is_open() && !find_project_) {
-        const auto [begin, end] = view_.visible_range(active);
-        decoration = {.marks = find_.marks(active, begin, end), .ticks = find_.ticks()};
+        decoration.marks = find_.marks(active, begin, end);
+        decoration.ticks = find_.ticks();
     }
+    if (!project_.is_results(active))
+        decoration.colors =
+            colors_.spans(files_[active_], appearance_.language(active), {begin, end});
     view_.draw(scene_, style, active, in_field ? view::Preedit{} : preedit_, decoration,
                !in_field && focused_ && caret_shown_);
     panel_.draw(scene_);

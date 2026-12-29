@@ -27,6 +27,16 @@ constexpr Theme kLight{
     .good = {26, 127, 55},
     .warning = {154, 103, 0},
     .bad = {207, 34, 46},
+    .comment = {91, 107, 122},
+    .keyword = {130, 80, 223},
+    .type = {10, 108, 116},
+    .function = {5, 80, 174},
+    .string = {10, 110, 49},
+    .number = {168, 70, 10},
+    .constant = {149, 56, 0},
+    .preprocessor = {160, 49, 143},
+    .property = {122, 82, 0},
+    .name_space = {87, 96, 106},
 };
 constexpr Theme kDark{
     .background = {24, 27, 32},
@@ -48,6 +58,16 @@ constexpr Theme kDark{
     .good = {87, 171, 90},
     .warning = {218, 170, 63},
     .bad = {240, 98, 98},
+    .comment = {127, 139, 153},
+    .keyword = {199, 146, 234},
+    .type = {92, 207, 230},
+    .function = {130, 170, 255},
+    .string = {165, 214, 138},
+    .number = {247, 163, 107},
+    .constant = {255, 184, 112},
+    .preprocessor = {224, 123, 196},
+    .property = {217, 197, 139},
+    .name_space = {159, 176, 195},
 };
 constexpr std::array kEntries{
     ThemeEntryView{"background", &Theme::background},
@@ -69,6 +89,16 @@ constexpr std::array kEntries{
     ThemeEntryView{"good", &Theme::good},
     ThemeEntryView{"warning", &Theme::warning},
     ThemeEntryView{"bad", &Theme::bad},
+    ThemeEntryView{"comment", &Theme::comment},
+    ThemeEntryView{"keyword", &Theme::keyword},
+    ThemeEntryView{"type", &Theme::type},
+    ThemeEntryView{"function", &Theme::function},
+    ThemeEntryView{"string", &Theme::string},
+    ThemeEntryView{"number", &Theme::number},
+    ThemeEntryView{"constant", &Theme::constant},
+    ThemeEntryView{"preprocessor", &Theme::preprocessor},
+    ThemeEntryView{"property", &Theme::property},
+    ThemeEntryView{"namespace", &Theme::name_space},
 };
 
 } // namespace
@@ -76,6 +106,24 @@ constexpr std::array kEntries{
 const Theme& light_theme() noexcept { return kLight; }
 const Theme& dark_theme() noexcept { return kDark; }
 std::span<const ThemeEntryView> theme_entries() noexcept { return kEntries; }
+
+scene::Color color_of(const Theme& theme, syntax::Role role) noexcept {
+    using enum syntax::Role;
+    switch (role) {
+        case Plain: return theme.foreground;
+        case Comment: return theme.comment;
+        case Keyword: return theme.keyword;
+        case Type: return theme.type;
+        case Function: return theme.function;
+        case String: return theme.string;
+        case Number: return theme.number;
+        case Constant: return theme.constant;
+        case Preprocessor: return theme.preprocessor;
+        case Property: return theme.property;
+        case Namespace: return theme.name_space;
+    }
+    return theme.foreground;
+}
 
 std::string_view to_string(ColorError /*error*/) noexcept {
     return "色は #RRGGBB か #RRGGBBAA で書きます";

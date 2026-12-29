@@ -72,8 +72,8 @@ private:
 };
 
 /// 全体をメモリに読む。limit より大きければ TooLarge。小さなファイルを数多く読むのに使う。
-[[nodiscard]] std::expected<std::string, FileError> read_file(const std::filesystem::path& path,
-                                                              std::size_t limit = std::size_t(-1));
+[[nodiscard]] std::expected<std::string, FileError> read_file(
+    const std::filesystem::path& path, std::size_t limit = static_cast<std::size_t>(-1));
 
 [[nodiscard]] std::expected<void, FileError> write_file(const std::filesystem::path& path,
                                                         std::string_view bytes);

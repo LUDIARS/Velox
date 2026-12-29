@@ -52,6 +52,19 @@ std::pair<int, int> columns(const Text& text, const layout::Row& row, std::size_
     return {first, last};
 }
 
+/// at に length バイトの文字を挟んだ本文での colors。
+std::vector<syntax::Span> with_gap(std::span<const syntax::Span> colors, std::size_t at,
+                                   std::size_t length) {
+    std::vector<syntax::Span> out;
+    out.reserve(colors.size() + 1);
+    for (const auto& span : colors) {
+        if (span.begin < at) out.push_back({span.begin, std::min(span.end, at), span.role});
+        if (span.end > at)
+            out.push_back({std::max(span.begin, at) + length, span.end + length, span.role});
+    }
+    return out;
+}
+
 } // namespace
 
 void EditorView::arrange(const Rect& area, const Style& style, session::FileSession& file) {
@@ -149,16 +162,21 @@ void EditorView::draw_numbers(Scene& scene, const Style& style, const session::F
 }
 
 void EditorView::draw_row(Scene& scene, const Style& style, const Text& text,
-                          const layout::Row& row, float y, const layout::Options& options,
-                          int left) {
+                          const layout::Row& row, float y, const layout::Options& options, int left,
+                          std::span<const syntax::Span> colors) {
     const Metrics& m = style.metrics;
     layout::shape(text, row, options, left, left + options.columns + 1, glyphs_);
+    auto span = std::ranges::upper_bound(colors, row.begin, {}, &syntax::Span::end);
     for (const auto& glyph : glyphs_) {
         if (glyph.value <= U' ') continue;
+        const std::size_t at = row.begin + glyph.offset;
+        while (span != colors.end() && span->end <= at) ++span;
+        const auto role =
+            span != colors.end() && span->begin <= at ? span->role : syntax::Role::Plain;
         const int column = glyph.cells == 0 ? glyph.column - 1 : glyph.column;
         scene.glyph(glyph.value, text_.x + static_cast<float>(column - left) * m.cell,
                     y + m.baseline, static_cast<float>(glyph.cells) * m.cell, m.size,
-                    style.theme->foreground);
+                    settings::color_of(*style.theme, role));
     }
 }
 
@@ -173,6 +191,8 @@ void EditorView::draw(Scene& scene, const Style& style, const session::FileSessi
     const bool composing = !preedit.text.empty();
     const Text text = composing ? file.document().text().insert(selection.head, preedit.text)
                                 : file.document().text();
+    const auto colors = composing ? with_gap(decoration.colors, selection.head, preedit.text.size())
+                                  : decoration.colors;
     const std::size_t caret = selection.head + (composing ? preedit.caret : 0);
     viewport.visible(text, rows_);
     visible_bytes_ =
@@ -225,7 +245,7 @@ void EditorView::draw(Scene& scene, const Style& style, const session::FileSessi
             scene.fill({x_of(first), y, static_cast<float>(last - first) * m.cell, m.line},
                        theme.selection);
         }
-        draw_row(scene, style, text, row, y, options, left);
+        draw_row(scene, style, text, row, y, options, left, colors);
         if (composing)
             for (const auto& clause : preedit.clauses) {
                 const std::size_t begin = selection.head + clause.begin;

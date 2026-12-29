@@ -3,9 +3,11 @@
 #pragma once
 #include "velox/text/text.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -54,6 +56,8 @@ public:
     [[nodiscard]] std::uint64_t version() const noexcept { return version_; }
     /// 前の版から今の版への変更。version が 1 増えるごとに 1 つ。
     [[nodiscard]] const Change& last_change() const noexcept { return last_change_; }
+    /// version の版から今の版までの変更を 1 つにまとめたもの。古すぎて分からなければ空。
+    [[nodiscard]] std::optional<Change> changes_since(std::uint64_t version) const noexcept;
     [[nodiscard]] bool modified() const noexcept { return !text_.same_version(saved_); }
 
     /// 範囲を置き換え、カーソルをその末尾に置く。
@@ -94,6 +98,7 @@ private:
     std::vector<Step> undo_;
     std::vector<Step> redo_;
     Change last_change_;
+    std::array<Change, 64> recent_{}; // 版の番号を 64 で割った余りの所に、その版への変更
     std::uint64_t version_ = 1;
     EditKind group_kind_ = EditKind::Other;
     bool grouping_ = false;

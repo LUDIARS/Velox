@@ -209,8 +209,8 @@ std::expected<Location, std::string> location_at(const text::Text& listing, std:
     return std::unexpected("ファイル名の行が見つかりません");
 }
 
-ApplySummary apply_edits(const std::filesystem::path& root, const std::vector<Location>& original,
-                         const std::vector<Location>& edited) {
+ApplySummary apply_edits(const std::filesystem::path& root, std::span<const Location> original,
+                         std::span<const Location> edited) {
     using Key = std::pair<std::string, std::size_t>;
     std::map<Key, const std::string*> before;
     for (const auto& location : original)

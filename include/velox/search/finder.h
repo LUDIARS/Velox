@@ -7,6 +7,7 @@
 #include "velox/text/text.h"
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,7 +28,7 @@ inline constexpr std::size_t kMaxMatches = 1'000'000;
                                             std::size_t begin, std::size_t end);
 
 /// at 以降の最初の一致の番号 (無ければ先頭に戻る)。forward が false なら、at より前の最後の一致。
-[[nodiscard]] std::size_t nearest(const std::vector<Match>& matches, std::size_t at,
+[[nodiscard]] std::size_t nearest(std::span<const Match> matches, std::size_t at,
                                   bool forward) noexcept;
 
 /// すべての一致を置き換えた、1 回分の編集。
@@ -37,6 +38,6 @@ struct Rewrite {
     std::size_t count = 0;
 };
 [[nodiscard]] Rewrite replace_all(const text::Text& text, const Pattern& pattern,
-                                  const std::vector<Match>& matches, std::string_view replacement);
+                                  std::span<const Match> matches, std::string_view replacement);
 
 } // namespace velox::search

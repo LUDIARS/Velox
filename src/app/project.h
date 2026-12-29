@@ -57,7 +57,7 @@ private:
     base::CancelFlag search_cancel_; // 検索
     std::weak_ptr<session::FileSession> results_;
     std::shared_ptr<const std::vector<project::Location>> locations_;
-    std::size_t current_ = std::size_t(-1);
+    std::size_t current_ = static_cast<std::size_t>(-1);
 };
 
 } // namespace velox::app

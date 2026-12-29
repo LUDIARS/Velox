@@ -2,6 +2,7 @@
 // アプリ全体。ウィンドウの出来事を操作に直し、変わったときだけ 1 フレーム描く。
 #pragma once
 #include "appearance.h"
+#include "colors.h"
 #include "find.h"
 #include "options.h"
 #include "project.h"
@@ -128,6 +129,7 @@ private:
     view::EditorView view_;
     ui::Panel panel_;
     ui::Palette palette_;
+    Colors colors_{services_};
     Find find_{services_};
     Project project_{services_};
     std::string include_;                           // プロジェクト全体の検索の対象

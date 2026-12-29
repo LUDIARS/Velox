@@ -5,8 +5,10 @@
 #include "velox/scene/scene.h"
 #include "velox/session/file_session.h"
 #include "velox/settings/theme.h"
+#include "velox/syntax/token.h"
 
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -50,8 +52,9 @@ struct Mark {
 };
 /// 本文に重ねて描くもの。
 struct Decoration {
-    std::vector<Mark> marks;  // 位置の順
-    std::vector<float> ticks; // スクロールバーに出す印の位置 (本文の中の割合)
+    std::vector<Mark> marks;          // 位置の順
+    std::vector<syntax::Span> colors; // 文字の色。位置の順で、重ならない
+    std::vector<float> ticks;         // スクロールバーに出す印の位置 (本文の中の割合)
 };
 
 /// Thread-safety: main-thread-only
@@ -85,7 +88,8 @@ private:
                       const text::Text& text, std::size_t caret,
                       std::optional<std::size_t> caret_row);
     void draw_row(scene::Scene& scene, const Style& style, const text::Text& text,
-                  const layout::Row& row, float y, const layout::Options& options, int left);
+                  const layout::Row& row, float y, const layout::Options& options, int left,
+                  std::span<const syntax::Span> colors);
 
     scene::Rect area_, ruler_, gutter_, text_, scrollbar_, caret_;
     std::size_t visible_bytes_ = 1;
