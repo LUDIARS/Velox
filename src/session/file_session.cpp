@@ -13,6 +13,20 @@ namespace velox::session {
 
 using text::Text;
 
+namespace {
+
+/// 中身をメモリに写し、ファイルを手放すファイルの大きさの上限。
+#ifdef _WIN32
+// 100MB を開いたときに増えるメモリを 50MB 以内に抑える (設計書の性能目標)。これより大きい
+// ファイルはマップしたまま使い、その間、ほかのプログラムはこのファイルを縮められない。
+constexpr std::size_t kCopyLimit = std::size_t{48} << 20;
+#else
+// マップしたファイルをほかのプログラムが縮めると読めなくなって落ちるので、必ず写す。
+constexpr std::size_t kCopyLimit = std::size_t(-1);
+#endif
+
+} // namespace
+
 FileSession::~FileSession() {
     loading_.cancel();
     // 大きな本文の後始末で UI スレッドを止めない。

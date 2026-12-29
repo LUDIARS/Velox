@@ -38,8 +38,6 @@ struct OpenTimes {
 class FileSession {
 public:
     static constexpr std::size_t kPreview = 65536; // UTF-8 でないファイルで、先に見せる長さ
-    static constexpr std::size_t kCopyLimit = std::size_t{512}
-                                              << 20; // これより大きいファイルは、マップしたまま使う
 
     [[nodiscard]] static std::shared_ptr<FileSession> untitled(const Services& services,
                                                                int number);
