@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <utility>
+#include <vector>
 
 namespace velox::ui {
 namespace {
@@ -26,7 +27,7 @@ float declare_find_bar(tela::Document& document, const FindBar& bar, const Exten
     const float inset = 4;
     const float field = extent.line * 1.4F;
     const float row = field + inset;
-    const float height = (bar.replacing ? 2 : 1) * row + inset;
+    const float height = (bar.replacing || bar.project ? 2 : 1) * row + inset;
     const float pad = (field - extent.line) / 2;
     document.panel("find", [] {}, at(0, y, extent.width, height, 0));
 
@@ -49,21 +50,26 @@ float declare_find_bar(tela::Document& document, const FindBar& bar, const Exten
         return right;
     };
     const float top = y + inset;
-    const std::array first{
-        Button{"case", "Aa", bar.match_case, bar.toggle_case},
-        Button{"word", "単語", bar.whole_word, bar.toggle_word},
-        Button{"regex", ".*", bar.regex, bar.toggle_regex},
-        Button{"suggest", "候補", false, bar.suggest},
-        Button{"previous", "↑", false, bar.previous},
-        Button{"next", "↓", false, bar.next},
-        Button{"close", "×", false, bar.close},
+    std::vector<Button> first{
+        {"case", "Aa", bar.match_case, bar.toggle_case},
+        {"word", "単語", bar.whole_word, bar.toggle_word},
+        {"regex", ".*", bar.regex, bar.toggle_regex},
+        {"suggest", "候補", false, bar.suggest},
     };
+    if (bar.project) {
+        first.push_back({"run", "探す", false, bar.run});
+    } else {
+        first.push_back({"previous", "↑", false, bar.previous});
+        first.push_back({"next", "↓", false, bar.next});
+    }
+    first.push_back({"close", "×", false, bar.close});
     const float right = place_buttons(top, first);
     const float left = extent.cell;
     // 置換のボタンが並ぶ幅も考えて、2 つの入力欄の幅をそろえる。
     const float width = std::clamp((right - left) * 0.6F, extent.cell * 12, extent.cell * 80);
     document.text_field(std::string(FindBar::kQuery), bar.query,
-                        {.placeholder = "このファイルから探す",
+                        {.placeholder = bar.project ? "プロジェクト全体から探す (Enter で始める)"
+                                                    : "このファイルから探す",
                          .secret = false,
                          .on_change = bar.on_query,
                          .on_submit = {}},
@@ -77,7 +83,14 @@ float declare_find_bar(tela::Document& document, const FindBar& bar, const Exten
             document.text("find.status", bar.status,
                           at(status_x, top, right - status_x, field, pad));
     }
-    if (bar.replacing) {
+    if (bar.project) {
+        document.text_field(std::string(FindBar::kReplacement), bar.replacement,
+                            {.placeholder = "対象 (例: src/**/*.cpp !tests)。空ならすべて",
+                             .secret = false,
+                             .on_change = bar.on_replacement,
+                             .on_submit = {}},
+                            at(left, top + row, width, field, pad));
+    } else if (bar.replacing) {
         const std::array second{
             Button{"replace_one", "置換", false, bar.replace_one},
             Button{"replace_all", "すべて置換", false, bar.replace_all},

@@ -101,6 +101,14 @@ void App::execute(Command command) {
             change_query([](search::Query& query) { query.regex = !query.regex; });
             break;
         case Command::SuggestPattern: open_pattern_palette(); break;
+        case Command::OpenFolder:
+            if (const auto folder = window_.ask_open_folder()) project_.open(*folder);
+            break;
+        case Command::QuickOpen: open_quick_open(); break;
+        case Command::FindInProject: open_project_find(); break;
+        case Command::OpenResult: open_result(); break;
+        case Command::NextResult: step_result(true); break;
+        case Command::PreviousResult: step_result(false); break;
         case Command::GoToLine: open_line_prompt(); break;
         case Command::Palette: open_command_palette(); break;
         case Command::OpenSettings: {
@@ -208,6 +216,7 @@ void App::open_find(bool replacing) {
     }
     find_.open();
     replacing_ = replacing;
+    find_project_ = false;
     wanted_focus_ = ui::FindBar::kQuery;
     dirty_ = true;
 }
@@ -220,6 +229,10 @@ void App::change_query(const std::function<void(search::Query&)>& change) {
 }
 
 void App::step_find(bool forward) {
+    if (find_project_) {
+        run_project_find();
+        return;
+    }
     if (!find_.is_open() || find_.query().text.empty()) {
         open_find(replacing_);
         if (find_.query().text.empty()) return;

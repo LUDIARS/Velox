@@ -40,6 +40,9 @@ velox_add_module(editor
 velox_add_module(search
   SOURCES finder.cpp literal.cpp pattern.cpp
   PUBLIC velox_editor PRIVATE re2::re2 pcre2-8-static)
+velox_add_module(project
+  SOURCES files.cpp grep.cpp ignore.cpp
+  PUBLIC velox_search)
 velox_add_module(session
   SOURCES cursor.cpp file_session.cpp save.cpp
   PUBLIC velox_editor velox_layout PRIVATE Lorica::contracts)
@@ -70,8 +73,8 @@ if(VELOX_BUILD_APP)
     SOURCES ${window}
     PUBLIC velox_base PRIVATE ${window_libs})
   add_executable(velox src/app/app.cpp src/app/appearance.cpp src/app/bench.cpp src/app/commands.cpp src/app/files.cpp src/app/find.cpp
-    src/app/frame.cpp src/app/input.cpp src/app/main.cpp src/app/options.cpp)
-  target_link_libraries(velox PRIVATE velox_search velox_platform velox_render velox_ui velox_view)
+    src/app/frame.cpp src/app/input.cpp src/app/main.cpp src/app/options.cpp src/app/project.cpp src/app/project_commands.cpp)
+  target_link_libraries(velox PRIVATE velox_project velox_platform velox_render velox_ui velox_view)
   if(WIN32)
     # コンソールの窓を出さない。引数は wmain で UTF-16 のまま受け取る。
     target_sources(velox PRIVATE src/app/windows/velox.manifest)
@@ -93,6 +96,7 @@ if(VELOX_BUILD_TESTS)
   velox_add_test(editor commands)
   velox_add_test(settings settings)
   velox_add_test(search search)
+  velox_add_test(project project)
   velox_add_test(session file_session LABELS concurrency)
   velox_add_test(view editor_view)
   velox_add_test(ui palette)

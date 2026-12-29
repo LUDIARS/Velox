@@ -41,8 +41,11 @@ ui::Chrome App::chrome() {
     };
     auto& active = file();
     const auto& document = active.document();
-    const std::string path = active.path().empty() ? std::string("まだ保存していません")
-                                                   : base::path_to_utf8(active.path());
+    const std::string path =
+        project_.is_results(active)
+            ? std::string("Ctrl+Enter かダブルクリックで開く。直して Ctrl+S で元のファイルに反映")
+        : active.path().empty() ? std::string("まだ保存していません")
+                                : base::path_to_utf8(active.path());
     chrome.left.push_back({active.saving() ? "保存しています: " + path : path, {}});
     if (!document.selection().empty())
         chrome.right.push_back(
@@ -73,13 +76,23 @@ ui::FindBar App::find_bar() {
     bar.status = find_.status(file());
     bar.failed = find_.failed();
     bar.replacing = replacing_;
+    bar.project = find_project_;
+    if (find_project_) {
+        bar.replacement = include_;
+        bar.status = find_.failed()            ? bar.status
+                     : project_.root().empty() ? "フォルダーを開いていません"
+                                               : base::path_to_utf8(project_.root());
+    }
+    bar.run = later([this] { run_project_find(); });
     bar.match_case = query.match_case;
     bar.whole_word = query.whole_word;
     bar.regex = query.regex;
     bar.on_query = [this](const std::string& text) {
         change_query([&](search::Query& changed) { changed.text = text; });
     };
-    bar.on_replacement = [this](const std::string& text) { find_.replacement = text; };
+    bar.on_replacement = [this](const std::string& text) {
+        (find_project_ ? include_ : find_.replacement) = text;
+    };
     bar.toggle_case = later([this] { execute(settings::Command::FindCase); });
     bar.toggle_word = later([this] { execute(settings::Command::FindWord); });
     bar.toggle_regex = later([this] { execute(settings::Command::FindRegex); });
@@ -131,7 +144,7 @@ std::expected<render::FrameReport, std::string> App::draw() {
     const auto [width, height] = window_.pixel_size();
     if (width == 0 || height == 0) return render::FrameReport{};
     auto& active = file();
-    find_.refresh(files_[active_]);
+    if (!find_project_) find_.refresh(files_[active_]);
     const auto style = appearance_.style(active);
     const auto look = appearance_.look();
     panel_.arrange(width, height, look);
@@ -145,7 +158,12 @@ std::expected<render::FrameReport, std::string> App::draw() {
     view_.arrange(area, style, active);
     const bool in_field = panel_.has_focus();
     view::Decoration decoration;
-    if (find_.is_open()) {
+    if (result_pattern_ && project_.is_results(active)) {
+        const auto [begin, end] = view_.visible_range(active);
+        for (const auto& match :
+             search::find_lines(active.document().text(), *result_pattern_, begin, end))
+            decoration.marks.push_back({match.begin, match.end, false});
+    } else if (find_.is_open() && !find_project_) {
         const auto [begin, end] = view_.visible_range(active);
         decoration = {.marks = find_.marks(active, begin, end), .ticks = find_.ticks()};
     }

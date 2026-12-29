@@ -4,6 +4,7 @@
 #include "appearance.h"
 #include "find.h"
 #include "options.h"
+#include "project.h"
 #include "velox/base/jobs.h"
 #include "velox/platform/window.h"
 #include "velox/render/renderer.h"
@@ -83,6 +84,13 @@ private:
     void go_to(const std::string& query, bool finish);
     void open_find(bool replacing);
     void open_pattern_palette();
+    void open_project_find();
+    void run_project_find();
+    void open_quick_open();
+    void open_location(const project::Location& location);
+    void open_result();
+    void step_result(bool forward);
+    void apply_results();
     void step_find(bool forward);
     void change_query(const std::function<void(search::Query&)>& change);
     [[nodiscard]] ui::FindBar find_bar();
@@ -121,7 +129,11 @@ private:
     ui::Panel panel_;
     ui::Palette palette_;
     Find find_{services_};
-    std::string wanted_focus_; // 次の宣言のあとで焦点を当てる入力欄
+    Project project_{services_};
+    std::string include_;                           // プロジェクト全体の検索の対象
+    bool find_project_ = false;                     // 検索の帯がプロジェクト全体用
+    std::optional<search::Pattern> result_pattern_; // 結果の一覧で強調する式
+    std::string wanted_focus_;                      // 次の宣言のあとで焦点を当てる入力欄
     std::optional<ui::Notice> notice_;
     view::Preedit preedit_;
     std::vector<std::function<void()>> deferred_; // 部品の操作は、Tela の処理が終わってから行う

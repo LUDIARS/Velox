@@ -57,6 +57,31 @@ void MappedFile::prefetch() const noexcept {
     if (data_ != nullptr) ::madvise(const_cast<char*>(data_), size_, MADV_WILLNEED);
 }
 
+std::expected<std::string, FileError> read_file(const std::filesystem::path& path,
+                                                std::size_t limit) {
+    const int file = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (file < 0) return std::unexpected(from_errno(errno, FileError::NotRegularFile));
+    struct stat info{};
+    const bool regular = ::fstat(file, &info) == 0 && S_ISREG(info.st_mode);
+    if (!regular || static_cast<std::uint64_t>(info.st_size) > limit) {
+        ::close(file);
+        return std::unexpected(regular ? FileError::TooLarge : FileError::NotRegularFile);
+    }
+    std::string out;
+    out.resize_and_overwrite(static_cast<std::size_t>(info.st_size),
+                             [&](char* at, std::size_t count) {
+                                 std::size_t done = 0;
+                                 while (done < count) {
+                                     const ssize_t got = ::read(file, at + done, count - done);
+                                     if (got <= 0) break;
+                                     done += static_cast<std::size_t>(got);
+                                 }
+                                 return done;
+                             });
+    ::close(file);
+    return out;
+}
+
 std::string_view MappedFile::read(std::size_t offset, std::size_t length,
                                   std::span<char> /*buffer*/) const noexcept {
     return bytes().substr(offset, length);

@@ -201,6 +201,11 @@ void App::on_pointer(const platform::PointerButton& event) {
     if (!gutter && !inside(view_.text_area(), event.x, event.y)) return;
     const std::size_t at = view_.hit(style, active, event.x, event.y);
     drag_ = Drag::Text;
+    if (event.clicks == 2 && project_.is_results(active)) {
+        document.select(editor::Selection::caret(at));
+        open_result();
+        return;
+    }
     drag_clicks_ = gutter ? 3 : event.clicks;
     drag_origin_ = unit_at(text, at, drag_clicks_);
     if (event.modifiers.shift) {
