@@ -5,6 +5,38 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 - 設計書: [docs/design.md](docs/design.md)（元の設計書ページ: https://claude.ai/artifact/31ooJRiSuKwsXGsWFaQqDg ）
 - 実装の手引き: [AGENTS.md](AGENTS.md)
 - 現在の段階: M4（Markdown のプレビューと音声入力）。設計書の M0 から M4 までの機能が入っています。
+- ライセンス: MIT（[LICENSE](LICENSE)）。下の「ライセンス」を参照。
+
+## 動かすのに要るもの
+
+**Windows（x64）**
+
+- AVX2 が使える CPU（Haswell 以降の Intel、Zen 以降の AMD）。
+- Vulkan が使える GPU とドライバー。`vulkan-1.dll` は GPU のドライバーと一緒に入ります。ソフトウェア描画でも動きますが、遅くなります。
+- Microsoft Visual C++ 再頒布可能パッケージ（2015 以降、x64）。`MSVCP140.dll` と `VCRUNTIME140.dll` を使います。
+- OpenSSL 3 の `libcrypto-3-x64.dll`。CI の成果物には入っていないので、`PATH` の通った所か `velox.exe` と同じフォルダーに置きます。
+- Markdown のプレビューには Microsoft Edge WebView2 ランタイム。Windows 11 には入っています。
+- 任意: clangd（「言語サーバーの使い方」）、AI の API キーかローカルのモデル（「AI の使い方」）、whisper.cpp のモデル（「音声入力の使い方」）。
+
+**Linux（x86-64）**
+
+配布するビルドはないので、下の「ビルド」で作ります。動かすコンピューターには、Vulkan のドライバー（Mesa か GPU メーカーのもの）、libc++ 20、OpenSSL 3、libcurl、fontconfig が要ります。Ubuntu 24.04 で使うパッケージは `.github/workflows/ci.yml` にあります。
+
+**macOS:** 対象ですが、ビルドの手順はまだありません。
+
+## すぐに使う
+
+**Windows:** CI が作った実行ファイルを使うのが一番早い方法です。GitHub Actions の `ci` の、成功した `main` の実行から成果物 `velox-windows-x64` を取り、展開して `velox.exe` を起動します（`gh` を使う場合）。
+
+```bat
+gh run list -R LUDIARS/Velox --workflow ci --branch main --status success --limit 1
+gh run download <実行の番号> -R LUDIARS/Velox -n velox-windows-x64 -D velox
+velox\velox.exe ファイル
+```
+
+`velox.exe` と `lorica_contracts.dll` は同じフォルダーに置いたままにします。成果物の `tools\` と `measure-windows.md` は時間を測るためのもので、使うだけなら要りません。
+
+**Linux:** 下の「ビルド」の手順で作り、`build/release/bin/velox ファイル` で起動します。
 
 ## 目標
 
@@ -197,3 +229,9 @@ build/release/bin/velox ファイル
 - `velox ファイル --bench-start` は、プロセスができてから最初の表示までの時間と、ファイルを開いて増えたメモリーを出します。Linux では、ほかのプログラムがファイルを縮めても落ちないように中身を写すので、その分も増えます。Windows では 48MB を超えるファイルはマップしたまま使います。
 - `velox ファイル --bench-index` は、スレッドの数、受け渡しの大きさ、読み方を変えて行を数え、それぞれの時間を出します。
 - 集計と記録は [tools/README.md](tools/README.md)、Windows の実機での手順は [docs/measure-windows.md](docs/measure-windows.md) にあります。どちらの時間も、画面に光が出るまでの時間は含みません。
+
+## ライセンス
+
+Velox は MIT ライセンスです（[LICENSE](LICENSE)、Copyright (c) 2026 LUDIARS）。
+
+取り込んでいる部品は、それぞれのライセンスに従います。LUDIARS の部品（Pictor、Lorica、Tela、Canalis）の固定するコミットと、そのほかの部品の版とライセンスは、[AGENTS.md](AGENTS.md) の「3. 自作ライブラリと固定するコミット」の表にあります。whisper.cpp のモデルは Velox に含めないので、使うモデルのライセンスを確かめてください。
