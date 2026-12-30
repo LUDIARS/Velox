@@ -116,7 +116,7 @@ if(VELOX_BUILD_APP)
   target_link_libraries(velox PRIVATE velox_ai velox_analysis velox_lsp velox_markdown velox_platform velox_render velox_speech velox_ui velox_view)
   if(WIN32)
     # コンソールの窓を出さない。引数は wmain で UTF-16 のまま受け取る。
-    target_sources(velox PRIVATE src/app/windows/velox.manifest)
+    target_sources(velox PRIVATE src/app/windows/velox.manifest src/app/windows/velox.rc)
     target_link_options(velox PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:wmainCRTStartup)
   endif()
   _velox_configure(velox)
