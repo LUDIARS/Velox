@@ -140,8 +140,8 @@ jobs:
       - name: 実行ファイル
         shell: pwsh
         run: |
+          tools\package_windows.ps1 -Bin build\windows\bin\Release -Deps deps -Out package
           New-Item -ItemType Directory -Force package\tools | Out-Null
-          Copy-Item build\windows\bin\Release\velox.exe, build\windows\bin\Release\*.dll package
           Copy-Item tools\*.py package\tools
           Copy-Item docs\measure-windows.md package
       - uses: actions/upload-artifact@v4

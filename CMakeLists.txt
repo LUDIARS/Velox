@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(Velox VERSION 0.1.0 LANGUAGES C CXX)
+project(Velox VERSION 1.0.0 LANGUAGES C CXX)
 if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND MSVC_VERSION LESS 1952)
   message(FATAL_ERROR "Velox: ISO C++23 には MSVC 19.52 以上 (Visual Studio 2026 18.12 以降) が要ります")
 endif()
