@@ -122,15 +122,20 @@ std::expected<void, text::FileError> FileSession::load() {
         document_ = editor::Document(std::move(text));
     else
         document_.reset(std::move(text));
-    // 全体を読む仕事は、どのコアも使う。最初の画面を描く邪魔をしないよう、描いた後に受信箱から始める。
-    services_.mailbox.post([self = self_, generation = generation_, storage] {
-        const auto session = self.lock();
-        if (!session || session->generation_ != generation) return;
-        if (session->complete_)
-            session->count_lines(storage);
-        else
-            session->decode_rest(storage);
-    });
+    // 全体を読む仕事は、どのコアも使う。コアが多ければすぐに始め、少なければ、最初の画面を描く
+    // 邪魔をしないよう、描いた後に受信箱から始める。
+    constexpr std::size_t kMany = 11;
+    if (complete_ && services_.pool.size() >= kMany)
+        count_lines(storage);
+    else
+        services_.mailbox.post([self = self_, generation = generation_, storage] {
+            const auto session = self.lock();
+            if (!session || session->generation_ != generation) return;
+            if (session->complete_)
+                session->count_lines(storage);
+            else
+                session->decode_rest(storage);
+        });
     // 書き換えられた時刻を読むのは、画面に出した後でよい。
     services_.pool.submit(base::Priority::Normal, [path = path_, mailbox = &services_.mailbox,
                                                    self = self_, generation = generation_] {
@@ -146,6 +151,7 @@ std::expected<void, text::FileError> FileSession::load() {
 void FileSession::count_lines(const std::shared_ptr<text::Storage>& storage) {
     services_.pool.submit(base::Priority::High, [storage, cancel = loading_, services = services_,
                                                  self = self_, generation = generation_] {
+        const auto begun = base::Clock::now();
         auto index = std::make_shared<text::LineIndex>(storage->count_lines(services.pool, cancel));
         const auto done = base::Clock::now();
         if (cancel.cancelled()) return;
@@ -154,6 +160,7 @@ void FileSession::count_lines(const std::shared_ptr<text::Storage>& storage) {
             if (!session || session->generation_ != generation) return;
             storage->set_index(std::move(*index));
             session->document_.adopt_counts();
+            session->times_.index_begin = base::elapsed_ms(session->opened_, begun);
             session->times_.index = base::elapsed_ms(session->opened_, done);
             if (storage->mapped() && storage->original().size() <= kCopyLimit)
                 session->copy_from_disk(storage);

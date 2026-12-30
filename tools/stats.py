@@ -60,7 +60,7 @@ def parse(lines):
                 raise ValueError("unexpected GPU record")
             gpu = line[len(GPU):].strip()
             continue
-        if line.startswith(("[Pictor", "libunwind:")):
+        if line.startswith(("[Pictor", "libunwind:", "count ")):
             continue
         if complete:
             raise ValueError("trailing benchmark data")

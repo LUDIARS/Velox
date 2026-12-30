@@ -3,6 +3,8 @@
 
 #include "velox/base/marks.h"
 #include "velox/platform/process.h"
+#include "velox/text/line_index.h"
+#include "velox/text/mapped_file.h"
 
 #include <algorithm>
 #include <array>
@@ -78,6 +80,9 @@ std::expected<void, std::string> bench_open(App& app, const std::filesystem::pat
         if (!wait_index(app)) return std::unexpected(std::string("行を数え終わりません"));
         std::printf("index run=%d lines=%zu index_ms=%.6f\n", run,
                     app.file().document().text().line_count(), app.file().times().index);
+        std::printf("count run=%d begin_ms=%.3f count_ms=%.3f\n", run,
+                    app.file().times().index_begin,
+                    app.file().times().index - app.file().times().index_begin);
         // 数え終わった後の画面も出しておき、次の回に残さない。
         if (const auto after = present(app); !after) return std::unexpected(after.error());
         const auto until = base::Clock::now() + 30ms;
@@ -181,6 +186,42 @@ std::expected<void, std::string> bench_start(App& app, const std::filesystem::pa
     std::printf("start first_present_ms=%.3f idle_mb=%.1f added_mb=%.1f\n", started,
                 static_cast<double>(before) / kMegabyte,
                 (static_cast<double>(after) - static_cast<double>(before)) / kMegabyte);
+    std::puts("benchmark complete");
+    return {};
+}
+
+std::expected<void, std::string> bench_index(const std::filesystem::path& path) {
+    constexpr int kRuns = 9;
+    const std::size_t cores = std::max(1U, std::thread::hardware_concurrency());
+    std::vector<std::size_t> widths{1, 4, 8, cores / 2, cores * 3 / 4, cores - 1};
+    std::erase_if(widths, [&](std::size_t width) { return width == 0 || width > cores; });
+    std::ranges::sort(widths);
+    widths.erase(std::ranges::unique(widths).begin(), widths.end());
+    for (const std::size_t width : widths) {
+        base::JobPool pool(width);
+        for (const auto& plan :
+             {text::LineIndex::Plan{.batch = text::LineIndex::kChunk, .copy = true},
+              text::LineIndex::Plan{.batch = 4 * text::LineIndex::kChunk, .copy = true},
+              text::LineIndex::Plan{.batch = 16 * text::LineIndex::kChunk, .copy = true},
+              text::LineIndex::Plan{.copy = false}}) {
+            std::vector<double> took;
+            std::size_t lines = 0;
+            for (int run = 0; run <= kRuns; ++run) {
+                // エディタで開くときと同じく、毎回マップし直す。最初の 1 回は慣らし。
+                const auto file = text::MappedFile::open(path);
+                if (!file) return std::unexpected(std::string("計測するファイルを読めません"));
+                const auto begin = base::Clock::now();
+                lines = text::LineIndex::build(*file, pool, {}, plan).newlines();
+                if (run > 0) took.push_back(base::elapsed_ms(begin));
+            }
+            std::ranges::sort(took);
+            std::printf(
+                "plan workers=%zu read=%s batch_kb=%zu lines=%zu median_ms=%.3f "
+                "max_ms=%.3f\n",
+                width, plan.copy ? "copy" : "map", plan.batch / 1024, lines, took[took.size() / 2],
+                took.back());
+        }
+    }
     std::puts("benchmark complete");
     return {};
 }

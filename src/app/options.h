@@ -9,7 +9,7 @@
 
 namespace velox::app {
 
-enum class Mode : std::uint8_t { Edit, BenchOpen, BenchKeys, BenchStart };
+enum class Mode : std::uint8_t { Edit, BenchOpen, BenchKeys, BenchStart, BenchIndex };
 
 struct Options {
     std::vector<std::filesystem::path> files;
