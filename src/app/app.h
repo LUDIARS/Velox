@@ -57,6 +57,8 @@ public:
     void show() { window_.show(); }
     [[nodiscard]] std::expected<render::FrameReport, std::string> draw();
     void step(bool wait);
+    /// GPU で描けるようになるまで待つ。
+    [[nodiscard]] std::expected<void, std::string> wait_for_gpu();
     bool open(const std::filesystem::path& path);
     void replace_active(const std::filesystem::path& path);
     void handle(const platform::Event& event);

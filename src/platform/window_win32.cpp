@@ -415,6 +415,28 @@ void Window::show() {
     ShowWindow(impl_->window, SW_SHOWNORMAL);
     SetForegroundWindow(impl_->window);
 }
+bool Window::show_pixels(std::span<const std::uint32_t> pixels, std::uint32_t width,
+                         std::uint32_t height) {
+    if (pixels.empty()) return true;
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(info.bmiHeader);
+    info.bmiHeader.biWidth = static_cast<LONG>(width);
+    info.bmiHeader.biHeight = -static_cast<LONG>(height); // 上の行から
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    const HDC screen = GetDC(impl_->window);
+    if (screen == nullptr) return false;
+    const int lines = SetDIBitsToDevice(screen, 0, 0, width, height, 0, 0, 0, height, pixels.data(),
+                                        &info, DIB_RGB_COLORS);
+    ReleaseDC(impl_->window, screen);
+    return lines != 0;
+}
+void Window::answer() {
+    MsgWaitForMultipleObjectsEx(0, nullptr, 1, QS_SENDMESSAGE, 0);
+    MSG ignored{};
+    PeekMessageW(&ignored, nullptr, 0, 0, PM_NOREMOVE | (QS_SENDMESSAGE << 16));
+}
 void Window::raise() {
     if (IsIconic(impl_->window)) ShowWindow(impl_->window, SW_RESTORE);
     SetForegroundWindow(impl_->window);

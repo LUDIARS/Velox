@@ -1,6 +1,7 @@
 // Domain: application
 #include "bench.h"
 
+#include "velox/base/marks.h"
 #include "velox/platform/process.h"
 
 #include <algorithm>
@@ -51,6 +52,8 @@ std::expected<void, std::string> bench_open(App& app, const std::filesystem::pat
     std::error_code error;
     const auto bytes = std::filesystem::file_size(path, error);
     if (error) return std::unexpected(std::string("計測するファイルを読めません"));
+    app.replace_active(path);
+    if (const auto ready = app.wait_for_gpu(); !ready) return ready;
     for (int run = 0; run <= 20; ++run) {
         const auto start = base::Clock::now();
         app.replace_active(path);
@@ -89,6 +92,7 @@ std::expected<void, std::string> bench_open(App& app, const std::filesystem::pat
 
 std::expected<void, std::string> bench_keys(App& app, const std::filesystem::path& path) {
     app.replace_active(path);
+    if (const auto ready = app.wait_for_gpu(); !ready) return ready;
     if (!wait_index(app)) return std::unexpected(std::string("行を数え終わりません"));
     const std::size_t lines = app.file().document().text().line_count();
     auto& file = app.file();
@@ -144,9 +148,21 @@ std::expected<void, std::string> bench_keys(App& app, const std::filesystem::pat
 
 std::expected<void, std::string> bench_start(App& app, const std::filesystem::path& path) {
     app.show();
+    base::mark("show");
     app.step(false);
     if (const auto first = present(app); !first) return std::unexpected(first.error());
-    const double started = platform::process_age_ms();
+    base::mark("first_present");
+    const auto now = base::Clock::now();
+    const double age = platform::process_age_ms();
+    if (const auto ready = app.wait_for_gpu(); !ready) return ready;
+    if (const auto first = present(app); !first) return std::unexpected(first.error());
+    base::mark("gpu_present");
+    const auto at = [&](base::Time mark) { return age - base::elapsed_ms(mark, now); };
+    double started = 0;
+    for (const auto& mark : base::marks()) {
+        std::printf("phase name=%s at_ms=%.3f\n", mark.name.c_str(), at(mark.at));
+        if (mark.name == "first_present") started = at(mark.at);
+    }
     const auto rest = [&](std::chrono::milliseconds time) {
         for (const auto until = base::Clock::now() + time; base::Clock::now() < until;) {
             app.step(false);

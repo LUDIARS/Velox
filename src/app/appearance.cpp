@@ -1,8 +1,6 @@
 // Domain: application
 #include "appearance.h"
 
-#include "velox/base/log.h"
-#include "velox/base/wide.h"
 #include "velox/text/mapped_file.h"
 
 #include <algorithm>
@@ -39,55 +37,41 @@ void Appearance::zoom(int steps) {
 }
 
 bool Appearance::load_fonts() {
-    std::vector<std::filesystem::path> files;
-    const auto add = [&](const std::vector<std::string>& names,
-                         const std::vector<std::string>& defaults, bool only_first) {
-        for (const auto& name : names.empty() ? defaults : names) {
-            const auto path = render::find_font(name);
-            if (!path || std::ranges::contains(files, *path)) continue;
-            files.push_back(*path);
-            if (only_first) return;
+    std::vector<std::shared_ptr<const render::FontSource>> fonts;
+    // 升目の大きさを決めるので、最初の 1 つだけはここで読む。残りは、その字が要るときに読む。
+    const auto add = [&](const std::vector<std::string>& names) {
+        for (const auto& name : names) {
+            auto& font = known_[name];
+            if (!font) font = std::make_shared<const render::FontSource>(name);
+            if (std::ranges::contains(fonts, font)) continue;
+            if (!fonts.empty() || font->face() != nullptr) fonts.push_back(font);
         }
     };
-    add(settings_.fonts, render::default_fonts(), false);
+    add(settings_.fonts);
     // 設定した名前が 1 つも見つからなければ、既定のフォントを使う。
-    if (files.empty()) add({}, render::default_fonts(), true);
-    add(settings_.fallback_fonts, render::fallback_fonts(), false);
-    if (files == font_files_ && !faces_.empty()) return false;
-    std::vector<std::shared_ptr<const render::FontFace>> faces;
-    for (const auto& path : files) {
-        auto& face = loaded_[path];
-        if (!face) {
-            auto opened = render::FontFace::load(path);
-            if (!opened) {
-                base::log_error(base::path_to_utf8(path) + ": " +
-                                std::string(render::to_string(opened.error())));
-                continue;
-            }
-            face = *opened;
-        }
-        faces.push_back(face);
-    }
-    font_files_ = std::move(files);
-    faces_ = std::move(faces);
+    if (fonts.empty()) add(render::default_fonts());
+    add(settings_.fallback_fonts.empty() ? render::fallback_fonts() : settings_.fallback_fonts);
+    if (fonts == fonts_) return false;
+    fonts_ = std::move(fonts);
     measure();
     return true;
 }
 
 void Appearance::measure() {
-    if (faces_.empty()) return;
+    if (fonts_.empty()) return;
     const float wanted = std::clamp(settings_.font_size + static_cast<float>(zoom_),
                                     settings::kMinFontSize, settings::kMaxFontSize);
     zoom_ = static_cast<int>(std::lround(wanted - settings_.font_size));
     const float size = std::round(wanted * scale_);
-    const auto cell = faces_.front()->metrics(size);
+    const auto& face = *fonts_.front()->face();
+    const auto cell = face.metrics(size);
     const float height = cell.ascent + cell.descent;
     metrics_.size = size;
     metrics_.scale = scale_;
     metrics_.cell = std::max(1.0F, std::round(cell.advance));
     metrics_.line = std::max(std::ceil(height), std::round(size * settings_.line_height));
     metrics_.baseline = std::round((metrics_.line - height) / 2 + cell.ascent);
-    const auto unit = faces_.front()->metrics(100);
+    const auto unit = face.metrics(100);
     shape_ = {
         .advance = unit.advance / 100, .ascent = unit.ascent / 100, .descent = unit.descent / 100};
 }

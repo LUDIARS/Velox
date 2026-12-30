@@ -6,6 +6,8 @@
 #include <windows.h>
 #include <wrl/client.h>
 
+#include <utility>
+
 namespace velox::render {
 namespace {
 
@@ -35,7 +37,7 @@ std::optional<std::filesystem::path> path_of(IDWriteFontFace& face) {
 
 } // namespace
 
-std::optional<std::filesystem::path> find_font(std::string_view family) {
+std::optional<FontFile> find_font(std::string_view family) {
     ComPtr<IDWriteFactory> factory;
     if (FAILED(
             ::DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), &factory)))
@@ -57,7 +59,12 @@ std::optional<std::filesystem::path> find_font(std::string_view family) {
     }
     // Pictor は .ttc の最初の書体だけを読む。2 番目以降の書体は、名前と違う字形になるので使わない。
     if (face->GetIndex() != 0) return std::nullopt;
-    return path_of(*face.Get());
+    auto path = path_of(*face.Get());
+    if (!path) return std::nullopt;
+    return FontFile{std::move(*path), [font](char32_t codepoint) {
+                        BOOL has = FALSE;
+                        return SUCCEEDED(font->HasCharacter(codepoint, &has)) && has != FALSE;
+                    }};
 }
 
 std::vector<std::string> default_fonts() {
