@@ -46,6 +46,7 @@ with tempfile.TemporaryDirectory() as folder:
             sys.exit(f"最初の画面が GPU の用意を待っています: {phases}")
         start = next(line for line in lines if line.startswith("start "))
         print(start)
+        print("  " + " ".join("=".join(part.split("=")[1] for part in line.split()[1:]) for line in lines if line.startswith("phase ")))
         values = dict(field.split("=") for field in start.split()[1:])
         if not 0 < float(values["first_present_ms"]) < 60_000 or float(values["idle_mb"]) <= 0:
             sys.exit(f"起動の計測の値が違います: {start}")
