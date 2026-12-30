@@ -41,6 +41,11 @@ int start(const std::vector<std::filesystem::path>& arguments) {
         // 同時に起動したほかの Velox が先に受ける役になったら、そちらに渡す。
         if (!requests && platform::hand_over(request)) return 0;
     }
+    if (options->mode == app::Mode::BenchIndex) {
+        const auto counted = app::bench_index(options->files.front());
+        if (!counted) platform::show_failure("Velox: " + counted.error());
+        return counted ? 0 : 1;
+    }
     auto created = app::App::create(*options);
     if (!created) {
         platform::show_failure("Velox: " + created.error());

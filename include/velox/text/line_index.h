@@ -15,11 +15,19 @@ class LineIndex {
 public:
     static constexpr std::size_t kChunk = 65536;
 
+    /// ファイルの数え方。
+    struct Plan {
+        /// 1 回の受け渡しで数える大きさ。kChunk の倍数。写して読むときのバッファが L2
+        /// キャッシュに収まる大きさにする。
+        std::size_t batch = 4 * kChunk;
+        bool copy = true; // マップをたどらず、読み込んで数える
+    };
+
     /// 全体を数える。打ち切られたら空のインデックスを返す。
     [[nodiscard]] static LineIndex build(std::string_view bytes, base::JobPool& pool,
                                          const base::CancelFlag& cancel);
     [[nodiscard]] static LineIndex build(const MappedFile& file, base::JobPool& pool,
-                                         const base::CancelFlag& cancel);
+                                         const base::CancelFlag& cancel, const Plan& plan);
 
     [[nodiscard]] bool empty() const noexcept { return totals_.empty(); }
     [[nodiscard]] std::size_t newlines() const noexcept {

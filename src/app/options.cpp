@@ -16,7 +16,8 @@ std::expected<Options, std::string> parse_options(
         "[--validation]\n"
         "velox ファイル --bench       開く時間を測る\n"
         "velox ファイル --bench-keys  キー入力から表示までの時間を測る\n"
-        "velox ファイル --bench-start 起動の時間と、開いたときに増えるメモリーを測る\n";
+        "velox ファイル --bench-start 起動の時間と、開いたときに増えるメモリーを測る\n"
+        "velox ファイル --bench-index 行の数え方ごとの時間を測る\n";
     Options options;
     const auto number = [](std::string_view text) {
         std::size_t value = 0;
@@ -32,6 +33,8 @@ std::expected<Options, std::string> parse_options(
             options.mode = Mode::BenchKeys;
         else if (argument == "--bench-start")
             options.mode = Mode::BenchStart;
+        else if (argument == "--bench-index")
+            options.mode = Mode::BenchIndex;
         else if (argument == "--new-window")
             options.own_window = true;
         else if (argument == "--validation")

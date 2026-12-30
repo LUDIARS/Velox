@@ -195,4 +195,5 @@ build/release/bin/velox ファイル
 - `velox ファイル --bench` は同じファイルを 21 回開き直し、開く操作から最初の Present が戻るまでと、全行を数え終わるまでを出します。最初の 1 回は慣らしです。
 - `velox ファイル --bench-keys` は入力、改行、削除、取り消し、カーソル、ページ送りを 300 回ずつ行い、入力を受けてから Present が戻るまでを出します。
 - `velox ファイル --bench-start` は、プロセスができてから最初の表示までの時間と、ファイルを開いて増えたメモリーを出します。Linux では、ほかのプログラムがファイルを縮めても落ちないように中身を写すので、その分も増えます。Windows では 48MB を超えるファイルはマップしたまま使います。
+- `velox ファイル --bench-index` は、スレッドの数、受け渡しの大きさ、読み方を変えて行を数え、それぞれの時間を出します。
 - 集計と記録は [tools/README.md](tools/README.md)、Windows の実機での手順は [docs/measure-windows.md](docs/measure-windows.md) にあります。どちらの時間も、画面に光が出るまでの時間は含みません。

@@ -20,7 +20,8 @@
 
 namespace velox::session {
 
-/// 裏の仕事の頼み先と、結果の届け先。どの FileSession よりも長く生き、pool は mailbox より先に止める。
+/// 裏の仕事の頼み先と、結果の届け先。どの FileSession よりも長く生き、pool は mailbox
+/// より先に止める。
 struct Services {
     base::JobPool& pool;
     base::Mailbox& mailbox;
@@ -28,10 +29,11 @@ struct Services {
 
 /// 開くのにかかった時間の内訳 (ms)。
 struct OpenTimes {
-    double map = 0;     // ファイルを開いてメモリに写す
-    double detect = 0;  // 文字コードの判定
-    double prepare = 0; // 本文の用意
-    double index = 0;   // 開いてから全行を数え終わるまで。0 ならまだ
+    double map = 0;         // ファイルを開いてメモリに写す
+    double detect = 0;      // 文字コードの判定
+    double prepare = 0;     // 本文の用意
+    double index_begin = 0; // 開き始めてから、数え始めるまで
+    double index = 0;       // 開いてから全行を数え終わるまで。0 ならまだ
 };
 
 /// Thread-safety: main-thread-only (裏の仕事の結果は Mailbox を通して届く)

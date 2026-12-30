@@ -22,4 +22,7 @@ namespace velox::app {
 [[nodiscard]] std::expected<void, std::string> bench_start(App& app,
                                                            const std::filesystem::path& path);
 
+/// スレッドの数、受け渡しの大きさ、読み方を変えて path の行を数え、それぞれの時間を書き出す。
+[[nodiscard]] std::expected<void, std::string> bench_index(const std::filesystem::path& path);
+
 } // namespace velox::app

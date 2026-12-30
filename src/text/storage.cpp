@@ -16,7 +16,7 @@ std::string_view Storage::original() const noexcept {
 
 LineIndex Storage::count_lines(base::JobPool& pool, const base::CancelFlag& cancel) const {
     if (const auto* file = std::get_if<MappedFile>(&original_))
-        return LineIndex::build(*file, pool, cancel);
+        return LineIndex::build(*file, pool, cancel, {});
     return LineIndex::build(std::get<std::string>(original_), pool, cancel);
 }
 

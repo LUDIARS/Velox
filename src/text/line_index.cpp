@@ -12,27 +12,22 @@ namespace velox::text {
 
 namespace {
 
-// 1 回の受け渡しで 256 KiB 分を数える。写して読むときのバッファが L2
-// キャッシュに収まる大きさにする。
-constexpr std::size_t kBatch = 4;
-constexpr std::size_t kBatchBytes = kBatch * LineIndex::kChunk;
-
-/// read(offset, length) が返す中身を数え、累計にする。打ち切られたら空。
+/// batch バイトずつワーカーに分け、read(offset, length)
+/// が返す中身を数え、累計にする。打ち切られたら空。
 template <std::invocable<std::size_t, std::size_t> Read>
-std::vector<std::size_t> count_all(std::size_t size, base::JobPool& pool,
+std::vector<std::size_t> count_all(std::size_t size, std::size_t batch, base::JobPool& pool,
                                    const base::CancelFlag& cancel, const Read& read) {
     const std::size_t chunks = (size + LineIndex::kChunk - 1) / LineIndex::kChunk;
     std::vector<std::size_t> totals(chunks + 1);
-    pool.parallel_for(
-        (size + kBatchBytes - 1) / kBatchBytes, base::Priority::High, [&](std::size_t batch) {
-            if (cancel.cancelled()) return;
-            const std::size_t begin = batch * kBatchBytes;
-            const std::string_view bytes = read(begin, std::min(kBatchBytes, size - begin));
-            for (std::size_t at = 0; at < bytes.size(); at += LineIndex::kChunk) {
-                totals[(begin + at) / LineIndex::kChunk + 1] =
-                    base::count_newlines(bytes.substr(at, LineIndex::kChunk));
-            }
-        });
+    pool.parallel_for((size + batch - 1) / batch, base::Priority::High, [&](std::size_t part) {
+        if (cancel.cancelled()) return;
+        const std::size_t begin = part * batch;
+        const std::string_view bytes = read(begin, std::min(batch, size - begin));
+        for (std::size_t at = 0; at < bytes.size(); at += LineIndex::kChunk) {
+            totals[(begin + at) / LineIndex::kChunk + 1] =
+                base::count_newlines(bytes.substr(at, LineIndex::kChunk));
+        }
+    });
     if (cancel.cancelled()) return {};
     for (std::size_t i = 1; i < totals.size(); ++i) totals[i] += totals[i - 1];
     return totals;
@@ -44,19 +39,22 @@ LineIndex LineIndex::build(std::string_view bytes, base::JobPool& pool,
                            const base::CancelFlag& cancel) {
     LineIndex index;
     index.totals_ =
-        count_all(bytes.size(), pool, cancel,
+        count_all(bytes.size(), Plan{}.batch, pool, cancel,
                   [bytes](std::size_t at, std::size_t length) { return bytes.substr(at, length); });
     return index;
 }
 
 LineIndex LineIndex::build(const MappedFile& file, base::JobPool& pool,
-                           const base::CancelFlag& cancel) {
+                           const base::CancelFlag& cancel, const Plan& plan) {
+    LORICA_PRE(plan.batch > 0 && plan.batch % kChunk == 0);
+    if (!plan.copy) return build(file.bytes(), pool, cancel);
     LineIndex index;
-    index.totals_ =
-        count_all(file.bytes().size(), pool, cancel, [&file](std::size_t at, std::size_t length) {
-            thread_local std::vector<char> buffer(kBatchBytes);
-            return file.read(at, length, buffer);
-        });
+    index.totals_ = count_all(file.bytes().size(), plan.batch, pool, cancel,
+                              [&file, &plan](std::size_t at, std::size_t length) {
+                                  thread_local std::vector<char> buffer;
+                                  if (buffer.size() < plan.batch) buffer.resize(plan.batch);
+                                  return file.read(at, length, buffer);
+                              });
     return index;
 }
 
