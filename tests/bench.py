@@ -53,6 +53,10 @@ with tempfile.TemporaryDirectory() as folder:
         # Windows ではマップしたまま使うので、開いて増えるメモリーは 50MB 以内のはず。
         if sys.platform == "win32" and float(values["added_mb"]) > 50:
             sys.exit(f"100MB を開いて増えたメモリーが多すぎます: {start}")
+    counted = [line for line in run(big, "--bench-index").splitlines() if line.startswith("plan ")]
+    print(*counted, sep="\n")
+    if len({line.split("lines=")[1].split()[0] for line in counted}) != 1:
+        sys.exit("数え方で行数が変わりました")
     keys = run(path, "--bench-keys")
     if keys.count("keys case=") != 6 or "benchmark complete" not in keys:
         sys.exit(f"キー入力の計測が途中で終わりました\n{keys}")
