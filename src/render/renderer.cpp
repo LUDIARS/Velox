@@ -462,7 +462,7 @@ bool Renderer::Impl::init_pipeline() {
         add_stage(1, VK_SHADER_STAGE_FRAGMENT_BIT, kFragmentShader) &&
         ok(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline),
            "create pipeline");
-    for (const auto& stage : stages) vkDestroyShaderModule(device, stage.module, nullptr);
+    for (const auto& shader : stages) vkDestroyShaderModule(device, shader.module, nullptr);
     return created;
 }
 
@@ -726,12 +726,12 @@ std::expected<FrameReport, RenderError> Renderer::Impl::draw_gpu(const scene::Sc
         return std::unexpected(RenderError::OutOfMemory);
     const VkSemaphore wait = context.image_available_semaphore();
     const VkSemaphore signal = context.render_finished_semaphore();
-    const VkPipelineStageFlags stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    const VkPipelineStageFlags pipeline_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     VkSubmitInfo submit{};
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submit.waitSemaphoreCount = 1;
     submit.pWaitSemaphores = &wait;
-    submit.pWaitDstStageMask = &stage;
+    submit.pWaitDstStageMask = &pipeline_stage;
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &commands;
     submit.signalSemaphoreCount = 1;
