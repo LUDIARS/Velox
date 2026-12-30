@@ -1,0 +1,17 @@
+name: probe
+on:
+  push:
+    branches: [claude/probe-read]
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /std:c++latest /O2 /EHsc /arch:AVX2 /utf-8 /Iinclude probe\read.cpp src\base\newline.cpp /Fe:read.exe
+          read.exe
