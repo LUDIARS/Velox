@@ -13,8 +13,7 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 
 - AVX2 が使える CPU（Haswell 以降の Intel、Zen 以降の AMD）。
 - Vulkan が使える GPU とドライバー。`vulkan-1.dll` は GPU のドライバーと一緒に入ります。ソフトウェア描画でも動きますが、遅くなります。
-- Microsoft Visual C++ 再頒布可能パッケージ（2015 以降、x64）。`MSVCP140.dll` と `VCRUNTIME140.dll` を使います。
-- OpenSSL 3 の `libcrypto-3-x64.dll`。CI の成果物には入っていないので、`PATH` の通った所か `velox.exe` と同じフォルダーに置きます。
+- OpenSSL 3 と Visual C++ のランタイムは、配布している zip に入っています。自分でビルドしたものを別のコンピューターへ移すときは、`tools/package_windows.ps1` で一式を作ります。
 - Markdown のプレビューには Microsoft Edge WebView2 ランタイム。Windows 11 には入っています。
 - 任意: clangd（「言語サーバーの使い方」）、AI の API キーかローカルのモデル（「AI の使い方」）、whisper.cpp のモデル（「音声入力の使い方」）。
 
@@ -26,7 +25,9 @@ Velox は、どのエディタよりも速く開き、入力から描画まで�
 
 ## すぐに使う
 
-**Windows:** CI が作った実行ファイルを使うのが一番早い方法です。GitHub Actions の `ci` の、成功した `main` の実行から成果物 `velox-windows-x64` を取り、展開して `velox.exe` を起動します（`gh` を使う場合）。
+**Windows:** [Releases](https://github.com/LUDIARS/Velox/releases/latest) から `velox-<版>-windows-x64.zip` を取り、好きなフォルダーに展開して `velox.exe` を起動します。インストールは要りません。署名は付けていないので、最初の起動で Windows の確認が出ることがあります。
+
+開発中の版を使うときは、GitHub Actions の `ci` の、成功した `main` の実行から成果物 `velox-windows-x64` を取ります。
 
 ```bat
 gh run list -R LUDIARS/Velox --workflow ci --branch main --status success --limit 1
@@ -34,7 +35,7 @@ gh run download <実行の番号> -R LUDIARS/Velox -n velox-windows-x64 -D velox
 velox\velox.exe ファイル
 ```
 
-`velox.exe` と `lorica_contracts.dll` は同じフォルダーに置いたままにします。成果物の `tools\` と `measure-windows.md` は時間を測るためのもので、使うだけなら要りません。
+`velox.exe` と `*.dll` は同じフォルダーに置いたままにします。成果物の `tools\` と `measure-windows.md` は時間を測るためのもので、使うだけなら要りません。
 
 **Linux:** 下の「ビルド」の手順で作り、`build/release/bin/velox ファイル` で起動します。
 
