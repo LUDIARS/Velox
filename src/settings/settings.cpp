@@ -295,15 +295,20 @@ const Language& Settings::language_for(const std::filesystem::path& path) const 
     return kPlain;
 }
 
+bool Settings::dark(bool system_dark) const noexcept {
+    return appearance == Appearance::Dark || (appearance == Appearance::System && system_dark);
+}
+
 const Theme& Settings::theme(bool system_dark) const noexcept {
-    const bool use_dark =
-        appearance == Appearance::Dark || (appearance == Appearance::System && system_dark);
-    return use_dark ? dark : light;
+    const auto& pair = colors[std::to_underlying(screen)];
+    return dark(system_dark) ? pair.dark : pair.light;
 }
 
 Settings defaults() {
     Settings settings;
     settings.languages = default_languages();
+    for (const auto& view : screens())
+        settings.colors[std::to_underlying(view.screen)] = {view.light(), view.dark()};
     return settings;
 }
 
@@ -332,6 +337,15 @@ Loaded parse(std::string_view source) {
         reader.read("wrap", settings.wrap);
         reader.read("scroll_lines", settings.scroll_lines, 1, 50);
     }
+    if (const auto* const table = root["window"].as_table()) {
+        const Reader reader(*table, "window.", out.problems);
+        if (const auto name = reader.text("screen")) {
+            if (const auto screen = find_screen(*name))
+                settings.screen = *screen;
+            else
+                reader.complain("screen", "standard、classic、bare のどれかで書きます");
+        }
+    }
     if (const auto* const table = root["theme"].as_table()) {
         const Reader reader(*table, "theme.", out.problems);
         if (const auto mode = reader.text("mode")) {
@@ -344,8 +358,12 @@ Loaded parse(std::string_view source) {
             else
                 reader.complain("mode", "system、light、dark のどれかで書きます");
         }
-        read_theme(root, "light", settings.light, out.problems);
-        read_theme(root, "dark", settings.dark, out.problems);
+        // 書いた色は、どの画面のパターンにも使う。使えない所の説明は 1 回だけ出す。
+        for (std::vector<std::string> repeated; auto& pair : settings.colors) {
+            auto& problems = &pair == &settings.colors.front() ? out.problems : repeated;
+            read_theme(root, "light", pair.light, problems);
+            read_theme(root, "dark", pair.dark, problems);
+        }
     }
     read_languages(root, settings.languages, out.problems);
     read_keys(root, settings.keys, out.problems);
@@ -368,6 +386,9 @@ show_ruler = true
 rulers = [80, 100, 120]
 wrap = false
 scroll_lines = 3
+
+[window]
+screen = "standard"   # standard (標準)、classic (サクラエディタ風)、bare (本文だけ)
 
 [theme]
 mode = "system"   # system、light、dark

@@ -100,6 +100,14 @@ void App::on_key(const platform::KeyPress& press) {
         voice_.cancel();
         return;
     }
+    if (menu_.key(press.key)) return;
+    // 欄で文字を探している間は、Alt と文字のキーを検索の切り替えに使う。
+    if (screen().menu && press.modifiers == base::Modifiers{.alt = true} && !panel_.has_focus())
+        if (const auto heading = menu_.heading_of(press.key)) {
+            menu_.open(*heading);
+            menu_.key(Key::Down);
+            return;
+        }
     if (panel_.has_focus() && on_field_key(press)) return;
     if (side_.focused && on_side_key(press)) return;
     if (press.key == Key::Tab && !press.modifiers.shift && !press.modifiers.control &&
@@ -138,7 +146,7 @@ void App::on_key(const platform::KeyPress& press) {
     if (press.key == Key::Escape) {
         const auto head = active.document().selection().head;
         active.document().select(editor::Selection::caret(head));
-        if (notice_ && notice_->buttons.size() == 1)
+        if (notice_ && (notice_brief_ || notice_->buttons.size() == 1))
             notice_.reset();
         else
             find_.close();
@@ -203,6 +211,17 @@ void App::on_composition(const platform::Composition& composition) {
 }
 
 void App::on_pointer(const platform::PointerButton& event) {
+    const float scale = appearance_.look().scale;
+    if (event.pressed && menu_.is_open() && !menu_.contains(event.x / scale, event.y / scale)) {
+        // メニューの外を押したら、閉じるだけにする。右クリックは、その場所で開き直す。
+        menu_.close();
+        dirty_ = true;
+        if (event.button != platform::Button::Right) return;
+    }
+    if (event.button == platform::Button::Right && event.pressed) {
+        on_context(event);
+        return;
+    }
     if (event.button != platform::Button::Left) {
         if (event.button == platform::Button::Middle && event.pressed)
             for (std::size_t i = 0; i < files_.size(); ++i)
@@ -272,6 +291,24 @@ void App::on_pointer(const platform::PointerButton& event) {
     cursor_.forget_column();
     blink_from_ = base::Clock::now();
     caret_shown_ = true;
+}
+
+void App::on_context(const platform::PointerButton& event) {
+    if (menu_.is_open() || palette_.is_open()) return;
+    if (side_.open && event.x >= side_left_) return;
+    if (!inside(view_.text_area(), event.x, event.y) &&
+        !inside(view_.gutter_area(), event.x, event.y))
+        return;
+    finish_composition();
+    panel_.blur();
+    side_.focused = false;
+    auto& active = file();
+    // 選んだ範囲の外なら、そこへカーソルを移してから開く。
+    const std::size_t at = view_.hit(appearance_.style(active), active, event.x, event.y);
+    const auto selection = active.document().selection();
+    if (selection.empty() || at < selection.begin() || at >= selection.end())
+        active.document().select(editor::Selection::caret(at));
+    open_context_menu(event.x, event.y);
 }
 
 bool App::on_side_pointer(const platform::PointerButton& event) {
@@ -377,7 +414,10 @@ void App::on_move(const platform::PointerMove& event) {
         drag_to(event.x, event.y);
         return;
     }
+    if (const float scale = appearance_.look().scale; menu_.hover(event.x / scale, event.y / scale))
+        dirty_ = true;
     const bool on_panel = panel_.pointer(ui::Panel::Pointer::Move, event.x, event.y);
+    point_at_tool(event.x, event.y);
     if (drag_ == Drag::Panel) dirty_ = true;
     const bool on_text = inside(view_.text_area(), event.x, event.y) ||
                          (side_.open && inside(side_.view.text_area(), event.x, event.y));
@@ -387,6 +427,10 @@ void App::on_move(const platform::PointerMove& event) {
 void App::on_wheel(const platform::Wheel& event) {
     if (event.modifiers.control) {
         appearance_.zoom(event.y > 0 ? 1 : -1);
+        return;
+    }
+    if (menu_.is_open()) {
+        menu_.key(event.y > 0 ? Key::Up : Key::Down);
         return;
     }
     if (palette_.is_open()) {

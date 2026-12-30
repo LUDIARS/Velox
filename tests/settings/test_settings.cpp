@@ -58,9 +58,9 @@ insert_spaces = false
     LAPILLI_CHECK(settings.fonts == std::vector<std::string>{"Test Mono"});
     LAPILLI_CHECK(settings.font_size == defaults().font_size &&
                   settings.rulers == std::vector<int>{72} && !settings.wrap);
-    LAPILLI_CHECK(&settings.theme(false) == &settings.dark);
-    LAPILLI_CHECK(settings.dark.background == (velox::scene::Color{0x10, 0x20, 0x30}));
-    LAPILLI_CHECK(settings.dark.caret == dark_theme().caret);
+    LAPILLI_CHECK(&settings.theme(false) == &settings.colors[0].dark);
+    LAPILLI_CHECK(settings.colors[0].dark.background == (velox::scene::Color{0x10, 0x20, 0x30}));
+    LAPILLI_CHECK(settings.colors[0].dark.caret == dark_theme().caret);
     LAPILLI_CHECK_EQ(settings.language_for("a/b/main.CPP").tab_width, 2);
     LAPILLI_CHECK_EQ(settings.language_for("CMakeLists.txt").name, std::string("CMake"));
     LAPILLI_CHECK(settings.language_for("x.ini").name == "Ini" &&
@@ -106,5 +106,5 @@ keyword = "#010203"
     const auto& cpp = loaded.settings.language_for("a.cpp").rules;
     LAPILLI_CHECK_EQ(cpp.types.size(), std::size_t{1});
     LAPILLI_CHECK(cpp.preprocessor);
-    LAPILLI_CHECK((loaded.settings.dark.keyword == velox::scene::Color{1, 2, 3}));
+    LAPILLI_CHECK((loaded.settings.colors[0].dark.keyword == velox::scene::Color{1, 2, 3}));
 }

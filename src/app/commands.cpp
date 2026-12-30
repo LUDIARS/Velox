@@ -29,6 +29,7 @@ void App::edited() {
     active.viewport().reveal(active.document().text(), active.document().selection().head);
     blink_from_ = base::Clock::now();
     caret_shown_ = true;
+    if (std::exchange(notice_brief_, false)) notice_.reset();
     dirty_ = true;
 }
 
@@ -44,9 +45,15 @@ void App::execute(Command command) {
         edited();
     };
     auto& settings = appearance_.settings();
-    const auto set_theme = [&](settings::Appearance appearance) {
-        settings.appearance = appearance;
-        window_.set_dark_frame(appearance_.dark());
+    // 本文の中に出すものは、画面のパターンが出さないと決めていれば出ない。
+    const auto toggle = [&](bool shows, bool& value, std::string_view key) {
+        if (!shows) {
+            show_notice(ui::Tone::Neutral,
+                        "この画面では出しません。画面のパターンを替えてください");
+            return;
+        }
+        value = !value;
+        remember_setting("editor", key, value ? "true" : "false");
     };
     switch (command) {
         case Command::NewFile: add(session::FileSession::untitled(services_, ++untitled_)); break;
@@ -187,12 +194,19 @@ void App::execute(Command command) {
         case Command::ZoomIn: appearance_.zoom(1); break;
         case Command::ZoomOut: appearance_.zoom(-1); break;
         case Command::ZoomReset: appearance_.zoom(0); break;
-        case Command::ThemeSystem: set_theme(settings::Appearance::System); break;
-        case Command::ThemeLight: set_theme(settings::Appearance::Light); break;
-        case Command::ThemeDark: set_theme(settings::Appearance::Dark); break;
+        case Command::ThemeSystem: choose_theme(settings::Appearance::System); break;
+        case Command::ThemeLight: choose_theme(settings::Appearance::Light); break;
+        case Command::ThemeDark: choose_theme(settings::Appearance::Dark); break;
+        case Command::ScreenStandard: choose_screen(settings::Screen::Standard); break;
+        case Command::ScreenClassic: choose_screen(settings::Screen::Classic); break;
+        case Command::ScreenBare: choose_screen(settings::Screen::Bare); break;
+        case Command::ChooseLook: open_look_palette(); break;
+        case Command::Menu: open_menu(); break;
         case Command::ToggleWrap: settings.wrap = !settings.wrap; break;
-        case Command::ToggleRuler: settings.show_ruler = !settings.show_ruler; break;
-        case Command::ToggleLineNumbers: settings.line_numbers = !settings.line_numbers; break;
+        case Command::ToggleRuler: toggle(screen().ruler, settings.show_ruler, "show_ruler"); break;
+        case Command::ToggleLineNumbers:
+            toggle(screen().line_numbers, settings.line_numbers, "line_numbers");
+            break;
         case Command::EncodingUtf8: active.set_encoding(text::Encoding::Utf8); break;
         case Command::EncodingUtf8Bom: active.set_encoding(text::Encoding::Utf8Bom); break;
         case Command::EncodingShiftJis: active.set_encoding(text::Encoding::ShiftJis); break;

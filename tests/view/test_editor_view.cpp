@@ -143,3 +143,28 @@ LAPILLI_TEST("役割の色で描き、変換中の文字を挟んでも後ろの
     LAPILLI_CHECK(color_at(U't') == theme.type);
     LAPILLI_CHECK(color_at(U'm') == theme.function);
 }
+
+LAPILLI_TEST("記号を出すと、改行の種類、タブ、全角の空白、終わりが見分けられる") {
+    Fixture f("a\tb\r\n\u3000c\n\nend");
+    f.draw();
+    const auto plain = f.scene.items().size();
+    const auto count = [&](char32_t value) {
+        return std::ranges::count_if(f.scene.items(),
+                                     [&](const auto& item) { return item.codepoint == value; });
+    };
+    LAPILLI_CHECK(count(U'↵') == 0 && count(U'^') == 0);
+    f.style.marks = true;
+    f.draw();
+    LAPILLI_CHECK(count(U'↵') == 1 && count(U'↓') == 2 && count(U'^') == 1);
+    LAPILLI_CHECK(count(U'[') == 1 && count(U'E') == 1 && count(U'O') == 1);
+    LAPILLI_CHECK(f.scene.items().size() > plain);
+}
+
+LAPILLI_TEST("本文だけの画面では、本文が端まで広がる") {
+    Fixture f("one\ntwo\n");
+    f.style.line_numbers = f.style.show_ruler = f.style.scrollbar = false;
+    f.draw();
+    LAPILLI_CHECK(f.view.scrollbar_area().width == 0);
+    LAPILLI_CHECK(f.view.text_area().y == 0);
+    LAPILLI_CHECK(f.view.text_area().x + f.view.text_area().width == 1000);
+}

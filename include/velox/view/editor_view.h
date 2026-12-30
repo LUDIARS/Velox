@@ -32,6 +32,10 @@ struct Style {
     bool relative_numbers = false; // カーソルの行からの差を出す
     bool show_ruler = true;
     bool current_line = true; // カーソルの段に色を敷く
+    bool underline = false;   // カーソルの段に下線を引く
+    bool marks = false; // 改行、タブ、全角の空白、ファイルの終わりの記号
+    bool fine_ruler = false; // 1 桁ごとの目盛りと、行番号の右の境の線
+    bool scrollbar = true;
     std::vector<int> rulers;
     bool wrap = false;
     int tab_width = 4;
@@ -105,6 +109,8 @@ private:
                       std::optional<std::size_t> caret_row);
     void draw_ghost(scene::Scene& scene, const Style& style, std::string_view text, float x,
                     float y, float left) const;
+    void draw_marks(scene::Scene& scene, const Style& style, const layout::Row& row, float y,
+                    int left) const;
     void draw_row(scene::Scene& scene, const Style& style, const text::Text& text,
                   const layout::Row& row, float y, const layout::Options& options, int left,
                   std::span<const syntax::Span> colors);

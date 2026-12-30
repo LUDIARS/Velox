@@ -24,6 +24,7 @@ public:
     std::vector<std::string> load();
     /// 設定ファイルが前に読んだときと違うか。ディスクに触るのでワーカーから呼んでもよいように、必要な値だけを渡す。
     [[nodiscard]] const session::Stamp& stamp() const noexcept { return stamp_; }
+    void set_stamp(session::Stamp stamp) { stamp_ = std::move(stamp); }
     [[nodiscard]] const std::filesystem::path& file() const noexcept { return file_; }
 
     [[nodiscard]] const settings::Settings& settings() const noexcept { return settings_; }
@@ -31,7 +32,7 @@ public:
     [[nodiscard]] const settings::Theme& theme() const noexcept {
         return settings_.theme(system_dark_);
     }
-    [[nodiscard]] bool dark() const noexcept { return &theme() == &settings_.dark; }
+    [[nodiscard]] bool dark() const noexcept { return settings_.dark(system_dark_); }
     void set_system_dark(bool dark) noexcept { system_dark_ = dark; }
     void set_scale(float scale);
     /// steps が 0 なら設定の大きさに戻す。

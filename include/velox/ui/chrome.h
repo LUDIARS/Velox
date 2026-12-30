@@ -1,7 +1,8 @@
 // Domain: ui
-// 本文を囲む部品。上のタブ、下の状態の行、知らせの帯。
+// 本文を囲む部品。上の道具の帯とタブ、下の状態の行、知らせの帯。
 #pragma once
 #include "velox/scene/scene.h"
+#include "velox/ui/icons.h"
 
 #include <tela/document.hpp>
 
@@ -35,7 +36,20 @@ struct Notice {
     std::vector<Button> buttons;
 };
 
+/// 道具の帯のボタン。
+struct Tool {
+    Icon icon = Icon::NewFile;
+    bool separated = false; // 左に区切りを置く
+    bool on = false;        // 今それになっている
+    bool hot = false;       // マウスが上にある
+    std::function<void()> action;
+};
+
 struct Chrome {
+    const settings::Theme* theme = nullptr; // tools を出すときは null にしない
+    float above = 0;                        // 上に置いた、ほかの部品の高さ
+    std::vector<Tool> tools = {};           // 空なら帯を出さない
+    bool show_tabs = true, show_status = true;
     std::vector<Tab> tabs;
     std::function<void(std::size_t)> choose_tab, close_tab;
     std::vector<StatusItem> left, right;

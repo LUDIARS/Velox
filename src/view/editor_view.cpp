@@ -52,6 +52,11 @@ std::pair<int, int> columns(const Text& text, const layout::Row& row, std::size_
     return {first, last};
 }
 
+/// 改行や空白の記号の色。本文より目立たせない。
+scene::Color theme_mark(const Style& style) noexcept {
+    return scene::with_alpha(style.theme->muted, 170);
+}
+
 /// at に length バイトの文字を挟んだ本文での colors。
 std::vector<syntax::Span> with_gap(std::span<const syntax::Span> colors, std::size_t at,
                                    std::size_t length) {
@@ -70,7 +75,7 @@ std::vector<syntax::Span> with_gap(std::span<const syntax::Span> colors, std::si
 void EditorView::arrange(const Rect& area, const Style& style, session::FileSession& file) {
     const Metrics& m = style.metrics;
     area_ = area;
-    const float bar = std::round(12 * m.scale);
+    const float bar = style.scrollbar ? std::round(12 * m.scale) : 0;
     const float ruler = style.show_ruler ? std::round(m.line * 0.8F) : 0;
     const auto& text = file.document().text();
     const std::size_t lines = text.counted() ? text.line_count() : file.estimated_lines();
@@ -108,6 +113,13 @@ void EditorView::draw_ruler(Scene& scene, const Style& style, int left, int care
     const float size = std::round(m.size * 0.72F);
     const float cell = m.cell * size / m.size;
     const float bottom = ruler_.y + ruler_.height;
+    if (style.fine_ruler) {
+        scene.fill({ruler_.x, bottom - line, ruler_.width, line}, theme.ruler);
+        for (int column = left; column <= left + count; ++column)
+            scene.fill({std::round(ruler_.x + static_cast<float>(column - left) * m.cell),
+                        bottom - ruler_.height * 0.2F, line, ruler_.height * 0.2F},
+                       theme.ruler);
+    }
     for (int column = left / 5 * 5; column <= left + count; column += 5) {
         const float x = std::round(ruler_.x + static_cast<float>(column - left) * m.cell);
         const bool labelled = column % 10 == 0;
@@ -137,6 +149,10 @@ void EditorView::draw_numbers(Scene& scene, const Style& style, const session::F
     // カーソルのある行の、最初の段。巨大な行でも行の端を探しに行かないように、見えている段だけで決める。
     while (caret_row && *caret_row > 0 && !rows_[*caret_row].starts_line) --*caret_row;
     scene.push_clip(gutter_);
+    if (style.fine_ruler)
+        scene.fill({std::round(gutter_.x + gutter_.width - m.cell * 0.75F), gutter_.y,
+                    std::max(1.0F, std::round(m.scale)), gutter_.height},
+                   theme.ruler);
     float y = text_.y - static_cast<float>(file.viewport().hidden()) * m.line;
     bool first = true;
     for (std::size_t i = 0; i < rows_.size(); ++i) {
@@ -168,6 +184,17 @@ void EditorView::draw_row(Scene& scene, const Style& style, const Text& text,
     layout::shape(text, row, options, left, left + options.columns + 1, glyphs_);
     auto span = std::ranges::upper_bound(colors, row.begin, {}, &syntax::Span::end);
     for (const auto& glyph : glyphs_) {
+        if (style.marks && (glyph.value == U'\t' || glyph.value == U'\u3000')) {
+            const float x = text_.x + static_cast<float>(glyph.column - left) * m.cell;
+            const float line = std::max(1.0F, std::round(m.scale));
+            const float width = static_cast<float>(glyph.cells) * m.cell;
+            if (glyph.value == U'\t')
+                scene.glyph(U'^', x, y + m.baseline, m.cell, m.size, theme_mark(style));
+            else
+                scene.frame({x + 2 * line, y + m.line * 0.25F, width - 4 * line, m.line * 0.55F},
+                            theme_mark(style), line);
+            continue;
+        }
         if (glyph.value <= U' ') continue;
         const std::size_t at = row.begin + glyph.offset;
         while (span != colors.end() && span->end <= at) ++span;
@@ -178,6 +205,25 @@ void EditorView::draw_row(Scene& scene, const Style& style, const Text& text,
                     y + m.baseline, static_cast<float>(glyph.cells) * m.cell, m.size,
                     settings::color_of(*style.theme, role));
     }
+}
+
+void EditorView::draw_marks(Scene& scene, const Style& style, const layout::Row& row, float y,
+                            int left) const {
+    if (!row.ends_line) return;
+    // 段の終わりが見えているかは、直前に並べた文字で分かる。長い行を端まで読まない。
+    int end_column = 0;
+    if (row.end > row.begin) {
+        if (glyphs_.empty() || row.begin + glyphs_.back().offset + glyphs_.back().length != row.end)
+            return;
+        end_column = glyphs_.back().column + glyphs_.back().cells;
+    }
+    const Metrics& m = style.metrics;
+    const float x = text_.x + static_cast<float>(end_column - left) * m.cell;
+    if (!row.has_next)
+        scene.text("[EOF]", x, y + m.baseline, m.cell, m.size, style.theme->accent);
+    else // CRLF と LF を見分けられるようにする
+        scene.glyph(row.next - row.end > 1 ? U'↵' : U'↓', x, y + m.baseline, m.cell, m.size,
+                    theme_mark(style));
 }
 
 void EditorView::draw_ghost(Scene& scene, const Style& style, std::string_view text, float x,
@@ -237,6 +283,12 @@ void EditorView::draw(Scene& scene, const Style& style, const session::FileSessi
     if (style.current_line && caret_row && selection.empty() && !composing)
         scene.fill({text_.x, top + static_cast<float>(*caret_row) * m.line, text_.width, m.line},
                    theme.current_line);
+    if (style.underline && caret_row) {
+        const float thickness = std::max(1.0F, std::round(m.scale));
+        scene.fill({text_.x, top + static_cast<float>(*caret_row + 1) * m.line - thickness,
+                    text_.width, thickness},
+                   theme.ruler);
+    }
     scene.pop_clip();
     draw_ruler(scene, style, left, caret_column);
     draw_numbers(scene, style, file, text, caret, caret_row);
@@ -273,6 +325,7 @@ void EditorView::draw(Scene& scene, const Style& style, const session::FileSessi
                        theme.selection);
         }
         draw_row(scene, style, text, row, y, options, left, colors);
+        if (style.marks) draw_marks(scene, style, row, y, left);
         if (composing)
             for (const auto& clause : preedit.clauses) {
                 const std::size_t begin = selection.head + clause.begin;
@@ -299,6 +352,7 @@ void EditorView::draw(Scene& scene, const Style& style, const session::FileSessi
     }
     scene.pop_clip();
 
+    if (!style.scrollbar) return;
     for (const float at : decoration.ticks)
         scene.fill({scrollbar_.x, scrollbar_.y + at * scrollbar_.height, scrollbar_.width,
                     std::max(2.0F, 2 * m.scale)},

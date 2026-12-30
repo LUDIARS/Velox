@@ -32,6 +32,9 @@ struct Theme {
 
 [[nodiscard]] const Theme& light_theme() noexcept;
 [[nodiscard]] const Theme& dark_theme() noexcept;
+/// 昔ながらの画面に合わせた、色の少ない組。
+[[nodiscard]] const Theme& classic_light_theme() noexcept;
+[[nodiscard]] const Theme& classic_dark_theme() noexcept;
 
 /// 役割の色。
 [[nodiscard]] scene::Color color_of(const Theme& theme, syntax::Role role) noexcept;
@@ -39,7 +42,7 @@ struct Theme {
 /// 設定ファイルでの色の名前と、その置き場所。
 struct ThemeEntryView {
     std::string_view name;
-    scene::Color Theme::* color;
+    scene::Color Theme::*color;
 };
 [[nodiscard]] std::span<const ThemeEntryView> theme_entries() noexcept;
 

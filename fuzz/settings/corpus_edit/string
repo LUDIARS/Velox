@@ -1,0 +1,6 @@
+[a]
+b = """
+[window]
+screen = 2
+"""
+[window] # x

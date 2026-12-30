@@ -21,6 +21,7 @@
 #include "velox/settings/command.h"
 #include "velox/ui/chrome.h"
 #include "velox/ui/find_bar.h"
+#include "velox/ui/menu.h"
 #include "velox/ui/palette.h"
 #include "velox/ui/panel.h"
 #include "velox/ui/side_bar.h"
@@ -76,6 +77,27 @@ private:
 
     // frame.cpp
     [[nodiscard]] ui::Chrome chrome();
+
+    // look.cpp
+    [[nodiscard]] const settings::ScreenView& screen() const;
+    void set_up_menu();
+    /// 今それになっている操作か。メニューの印に使う。
+    [[nodiscard]] bool is_on(settings::Command command);
+    [[nodiscard]] ui::MenuItem menu_item(settings::Command command, bool separated = false);
+    [[nodiscard]] std::vector<ui::MenuItem> look_items();
+    [[nodiscard]] std::vector<ui::MenuItem> menu_of(std::size_t index);
+    /// (x, y) は物理ピクセル。
+    void open_context_menu(float x, float y);
+    void open_menu();
+    [[nodiscard]] std::vector<ui::Tool> tools();
+    [[nodiscard]] std::string hot_tool_text() const;
+    void point_at_tool(float x, float y);
+    void choose_screen(settings::Screen chosen);
+    void choose_theme(settings::Appearance chosen);
+    void open_look_palette();
+    /// 選んだことを設定ファイルに書き足し、次の起動でも使う。
+    void remember_setting(std::string_view table, std::string_view key, std::string_view value);
+
     void declare(const ui::Extent& extent, ui::Margins& margins, ui::Margins& side_margins);
     [[nodiscard]] static float side_width(float window);
     void draw_side(const view::Style& style, const ui::Margins& margins, float width, float height,
@@ -190,6 +212,7 @@ private:
     void on_text(const std::string& text);
     void on_composition(const platform::Composition& composition);
     void on_pointer(const platform::PointerButton& event);
+    void on_context(const platform::PointerButton& event);
     void on_move(const platform::PointerMove& event);
     void on_wheel(const platform::Wheel& event);
     void drag_to(float x, float y);
@@ -249,8 +272,11 @@ private:
     std::string include_;                           // プロジェクト全体の検索の対象
     bool find_project_ = false;                     // 検索の帯がプロジェクト全体用
     std::optional<search::Pattern> result_pattern_; // 結果の一覧で強調する式
-    std::string wanted_focus_;                      // 次の宣言のあとで焦点を当てる入力欄
+    std::string wanted_focus_; // 次の宣言のあとで焦点を当てる入力欄
     std::optional<ui::Notice> notice_;
+    bool notice_brief_ = false; // 文字を打ったら消す知らせ
+    ui::Menu menu_;
+    std::optional<std::size_t> hot_tool_; // マウスが上にある、道具の帯のボタン
     view::Preedit preedit_;
     std::vector<std::function<void()>> deferred_; // 部品の操作は、Tela の処理が終わってから行う
 
